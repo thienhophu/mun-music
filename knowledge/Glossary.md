@@ -49,7 +49,12 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Ktor CIO** | Thư viện Kotlin chạy một server HTTP nhỏ ngay trong app. | [[5.1 Transfer server and PIN]] |
 | **Token** | Chuỗi ngẫu nhiên dài chứng minh trình duyệt đã nhập đúng PIN. | [[5.1 Transfer server and PIN]] |
 | **Content-Length** | Header cho biết yêu cầu có bao nhiêu byte. | [[5.1 Transfer server and PIN]] |
-| **CORS** | Cơ chế cho phép trang web khác gọi vào server; app không bật. | [[5.1 Transfer server and PIN]] |
+| **CORS** | Cơ chế cho phép trang web khác gọi vào server. Server nhận nhạc không bật; server cho loa thì có. | [[5.1 Transfer server and PIN]], [[4.4 Play on Google speakers]] |
+| **Google Cast** | Cách điện thoại bảo loa hay TV trong cùng WiFi tự tải và phát một địa chỉ. | [[4.4 Play on Google speakers]] |
+| **CastPlayer** | Trình phát của Media3, tự chuyển qua lại giữa điện thoại và loa Cast. | [[4.4 Play on Google speakers]] |
+| **Default Media Receiver** | Trình phát có sẵn của Google trên loa, dùng được mà không phải đăng ký. | [[4.4 Play on Google speakers]] |
+| **Range** | Header HTTP xin một đoạn của file, để tua mà không tải lại từ đầu. | [[4.4 Play on Google speakers]] |
+| **Google Play services** | Bộ dịch vụ của Google trên điện thoại; tìm và nối loa phải nhờ nó. | [[4.4 Play on Google speakers]] |
 | **CSP** | Header quy định trang web được tải và kết nối tới đâu. | [[5.1 Transfer server and PIN]] |
 | **DataTransfer** | Đối tượng trình duyệt đưa cho trang khi thả file, chứa các file và thư mục. | [[5.2 Drag and drop upload page]] |
 | **XMLHttpRequest** | Cách gửi yêu cầu từ trang web, báo được tiến độ tải lên. | [[5.2 Drag and drop upload page]] |

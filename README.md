@@ -32,6 +32,17 @@ Mở app và cho phép đọc nhạc. Lần sau cài bản mới cũng dùng đ�
 - Tắt màn hình vẫn nhận tiếp, vuốt app khỏi danh sách gần đây thì dừng.
 - Mỗi lần bật có PIN mới. Rớt WiFi thì bật lại, nhập PIN mới, bấm `Continue` hoặc `Retry failed files` trên trang.
 
+## Phát ra loa Google
+
+Chưa thử với loa thật.
+
+1. Điện thoại và loa cùng một mạng WiFi. Điện thoại phải có Google Play services.
+2. Ở màn hình đang phát, bấm nút thiết bị dưới các nút điều khiển và chọn loa. Nhạc chuyển sang loa từ chỗ đang nghe; phím âm lượng chỉnh loa.
+3. Muốn nghe lại trên điện thoại thì chọn `This phone`. Tai nghe và loa Bluetooth chọn ở `Bluetooth and other outputs`.
+
+- Điện thoại phải ở trong WiFi suốt lúc nghe, vì loa tải nhạc từ nó. Loa tắt hoặc mất WiFi thì nhạc tạm dừng, không tự phát ra loa ngoài.
+- Nhạc đi tới loa không mã hóa: chỉ dùng loa trong WiFi bạn tin.
+
 ## Dùng trên xe với Android Auto
 
 App không cài từ Play Store nên phải cho phép một lần:

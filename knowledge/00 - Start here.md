@@ -26,6 +26,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[4.1 Background playback with Media3]]: phát nền, hàng chờ, trộn bài, bỏ qua file hỏng
    - [[4.2 Audio offload]]: để chip âm thanh giải mã, đỡ tốn pin khi tắt màn hình
    - [[4.3 Android Auto]]: thư viện trên màn hình xe, ai được nối vào, ảnh bìa cho app khác
+   - [[4.4 Play on Google speakers]]: phát ra loa Google, server cho loa tải nhạc, khi loa mất kết nối
 5. **Gửi nhạc qua WiFi**
    - [[5.1 Transfer server and PIN]]: server nhận file, mã PIN, làm sạch tên file, không để file dở
    - [[5.2 Drag and drop upload page]]: trang web kéo thả, đọc thư mục lớn, báo đúng lỗi khi mất kết nối

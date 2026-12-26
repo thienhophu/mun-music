@@ -1,5 +1,6 @@
 package com.munmusic.app.ui.collection
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.munmusic.app.R
 import com.munmusic.app.collection.CollectionRepository
@@ -73,9 +76,24 @@ import com.munmusic.app.ui.library.TrackRow
 import com.munmusic.app.ui.library.trackCount
 import com.munmusic.app.ui.theme.MunColors
 import com.munmusic.app.ui.topBarInsets
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Chạy một thay đổi trên playlist, yêu thích. Database lỗi thì người gọi không phải lo: app hiện thông báo ngắn. */
 typealias CollectionAction = (suspend CollectionRepository.() -> Unit) -> Unit
+
+/**
+ * Chạy [block] và trả về false thay vì ném lỗi. Màn hình đóng giữa chừng (xoay máy) thì việc ghi đã bắt đầu vẫn
+ * làm cho xong.
+ */
+internal suspend fun CollectionRepository.tryChange(block: suspend CollectionRepository.() -> Unit): Boolean =
+    try {
+        withContext(NonCancellable) { block() }
+        true
+    } catch (e: Exception) {
+        Log.w("Collection", "Could not change playlists or favorites", e)
+        false
+    }
 
 /** Nội dung tab Playlists. [playlists] là null khi chưa đọc xong. */
 @Composable
@@ -89,6 +107,7 @@ fun PlaylistsTab(
     when {
         playlists == null -> LoadingState()
         playlists.isEmpty() -> EmptyState(
+            modifier = Modifier.padding(padding),
             title = stringResource(R.string.playlists_empty),
             detail = stringResource(R.string.playlists_empty_detail),
             action = { Button(onClick = { naming = true }) { Text(stringResource(R.string.new_playlist)) } },
@@ -198,10 +217,7 @@ fun PlaylistScreen(
                     items(shown.size, key = { shown[it].rowId }, contentType = { "track" }) { i ->
                         val entry = shown[i]
                         val dragged = reorder.draggedKey == entry.rowId
-                        val steps = buildList {
-                            if (i > 0) add(MenuAction(R.string.move_up) { move(i, i - 1) })
-                            if (i < shown.lastIndex) add(MenuAction(R.string.move_down) { move(i, i + 1) })
-                        }
+                        val steps = stepsFor(i, shown.size).map { MenuAction(it.direction.label) { move(it.from, it.to) } }
                         val remove = MenuAction(R.string.remove_from_playlist) { act { remove(id, i) } }
                         val spoken = steps.map { step -> stringResource(step.label) to step.run }
                         Box(
@@ -365,19 +381,21 @@ internal fun NameDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.playlist_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            LaunchedEffect(Unit) { focus.requestFocus() }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.playlist_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            }
         },
         confirmButton = { TextButton(onClick = submit, enabled = valid) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -392,7 +410,9 @@ private fun DeleteDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> U
         title = {
             Text(stringResource(R.string.delete_playlist_title, name), maxLines = 3, overflow = TextOverflow.Ellipsis)
         },
-        text = { Text(stringResource(R.string.delete_playlist_detail)) },
+        text = {
+            Text(stringResource(R.string.delete_playlist_detail), Modifier.verticalScroll(rememberScrollState()))
+        },
         confirmButton = {
             TextButton(
                 onClick = {

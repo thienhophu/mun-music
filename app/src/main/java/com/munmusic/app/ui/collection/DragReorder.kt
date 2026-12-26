@@ -1,5 +1,6 @@
 package com.munmusic.app.ui.collection
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
@@ -11,6 +12,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.munmusic.app.R
 import com.munmusic.app.collection.PlaylistEntry
 
 /**
@@ -75,27 +77,24 @@ internal class DragReorder(
     private fun dragged(): LazyListItemInfo? =
         draggedKey?.let { key -> list.layoutInfo.visibleItemsInfo.find { it.key == key } }
 
-    /** Tâm hàng đang kéo lấn sang hàng nào thì hai bên đổi chỗ. */
+    /** Đổi chỗ trên màn hình theo [swapFor]. */
     private fun settle() {
         val me = dragged() ?: return
         val rows = order
         val from = rows.indexOfFirst { it.rowId == me.key }
         // Vừa đổi chỗ mà danh sách chưa vẽ lại: số liệu còn cũ, đợi lượt sau.
         if (from < 0 || me.index != from + headerCount) return
-        val center = me.offset + offset + me.size / 2
-        val other = list.layoutInfo.visibleItemsInfo.firstOrNull {
-            it.key != me.key && it.index >= headerCount && center >= it.offset && center < it.offset + it.size
-        } ?: return
-        val to = other.index - headerCount
-        if (to !in rows.indices) return
+        val visible = list.layoutInfo.visibleItemsInfo
+        val swap = swapFor(me.box(), offset, visible.map { it.box() }, headerCount) ?: return
+        if (swap.to !in rows.indices) return
 
-        val newTop = if (to > from) other.offset + other.size - me.size else other.offset
-        offset -= newTop - me.offset
+        offset = swap.offset
         // Đổi chỗ với mục đầu đang thấy thì LazyColumn sẽ cuộn theo khóa của nó; giữ nguyên chỗ đang xem.
-        if (me.index == list.firstVisibleItemIndex || other.index == list.firstVisibleItemIndex) {
-            list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        val first = list.firstVisibleItemIndex
+        if (me.index == first || swap.to + headerCount == first) {
+            list.requestScrollToItem(first, list.firstVisibleItemScrollOffset)
         }
-        local = saved() to rows.toMutableList().apply { add(to, removeAt(from)) }
+        local = saved() to rows.toMutableList().apply { add(swap.to, removeAt(from)) }
     }
 
     /** Kéo tới mép trên hoặc dưới thì danh sách tự cuộn. */
@@ -107,19 +106,54 @@ internal class DragReorder(
                 withFrameNanos {}
                 val me = dragged() ?: continue
                 val info = list.layoutInfo
-                val top = me.offset + offset
-                val bottom = top + me.size
                 val bottomEdge = info.viewportEndOffset - info.afterContentPadding
-                val past = when {
-                    top < 0 -> top
-                    bottom > bottomEdge -> bottom - bottomEdge
-                    else -> 0f
-                }
-                if (past != 0f) {
-                    offset += list.scrollBy(past.coerceIn(-me.size / 4f, me.size / 4f))
+                val step = scrollFor(me.offset + offset, me.size, bottomEdge)
+                if (step != 0f) {
+                    offset += list.scrollBy(step)
                     settle()
                 }
             }
         }
     }
+}
+
+private fun LazyListItemInfo.box() = RowBox(index, offset, size)
+
+/** Chỗ của một mục trong LazyColumn, tính bằng pixel. */
+internal data class RowBox(val index: Int, val offset: Int, val size: Int)
+
+/** [to] là vị trí bài mới trong playlist; [offset] là độ lệch mới để hàng vẫn nằm dưới ngón tay. */
+internal data class Swap(val to: Int, val offset: Float)
+
+/**
+ * Hàng [me] đang kéo lệch [offset]: tâm của nó lấn sang hàng nào thì hai bên đổi chỗ. null khi chưa lấn sang hàng nào,
+ * hoặc chỗ đó là mục đầu trang.
+ */
+internal fun swapFor(me: RowBox, offset: Float, visible: List<RowBox>, headerCount: Int): Swap? {
+    val center = me.offset + offset + me.size / 2
+    val other = visible.firstOrNull {
+        it.index != me.index && it.index >= headerCount && center >= it.offset && center < it.offset + it.size
+    } ?: return null
+    val newTop = if (other.index > me.index) other.offset + other.size - me.size else other.offset
+    return Swap(to = other.index - headerCount, offset = offset - (newTop - me.offset))
+}
+
+/** Hàng đang kéo vượt mép trên (0) hay [bottomEdge] thì danh sách cuộn bấy nhiêu, mỗi khung hình tối đa 1/4 hàng. */
+internal fun scrollFor(top: Float, size: Int, bottomEdge: Int): Float {
+    val past = when {
+        top < 0 -> top
+        top + size > bottomEdge -> top + size - bottomEdge
+        else -> 0f
+    }
+    return past.coerceIn(-size / 4f, size / 4f)
+}
+
+internal enum class Direction(@StringRes val label: Int) { Up(R.string.move_up), Down(R.string.move_down) }
+
+internal data class Step(val direction: Direction, val from: Int, val to: Int)
+
+/** Những cách đổi chỗ không cần kéo của bài ở vị trí [position] trong playlist có [count] bài. */
+internal fun stepsFor(position: Int, count: Int): List<Step> = buildList {
+    if (position > 0) add(Step(Direction.Up, position, position - 1))
+    if (position < count - 1) add(Step(Direction.Down, position, position + 1))
 }

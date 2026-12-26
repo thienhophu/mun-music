@@ -117,6 +117,7 @@ fun LibraryScreen(
                     tab == LibraryTab.Favorites -> when {
                         favorites == null -> LoadingState()
                         favorites.isEmpty() -> EmptyState(
+                            modifier = Modifier.padding(listPadding),
                             title = stringResource(R.string.favorites_empty),
                             detail = stringResource(R.string.favorites_empty_detail),
                         )

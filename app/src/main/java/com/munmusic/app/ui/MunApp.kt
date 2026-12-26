@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +13,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -40,13 +41,12 @@ import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.ui.collection.AddToPlaylistSheet
+import com.munmusic.app.ui.collection.tryChange
 import com.munmusic.app.ui.library.MenuAction
 import com.munmusic.app.ui.library.TrackMenu
 import com.munmusic.app.ui.player.MiniPlayer
 import com.munmusic.app.ui.player.NowPlayingScreen
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Khung của app: các màn hình thư viện, thanh phát thu nhỏ bên dưới, và Đang phát trượt lên trên. */
 @Composable
@@ -68,15 +68,7 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
 
     val failed = stringResource(R.string.collection_failed)
     fun act(block: suspend CollectionRepository.() -> Unit) {
-        scope.launch {
-            try {
-                // Xoay máy hủy scope của giao diện; việc ghi đã bắt đầu thì vẫn làm cho xong.
-                withContext(NonCancellable) { collection.block() }
-            } catch (e: Exception) {
-                Log.w("MunApp", "Could not change playlists or favorites", e)
-                announce(failed)
-            }
-        }
+        scope.launch { if (!collection.tryChange(block)) announce(failed) }
     }
 
     LaunchedEffect(state.message) {
@@ -93,7 +85,21 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
     Box {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
-            snackbarHost = { if (!expanded) SnackbarHost(snackbars) },
+            // Không có thanh thu nhỏ thì thông báo tự chừa thanh điều hướng.
+            snackbarHost = {
+                if (!expanded) {
+                    SnackbarHost(
+                        snackbars,
+                        if (current == null) {
+                            Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
+            },
             bottomBar = {
                 if (current != null) {
                     MiniPlayer(

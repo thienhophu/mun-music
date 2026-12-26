@@ -15,10 +15,12 @@ import com.munmusic.app.collection.CollectionDb
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import java.io.File
 import java.time.Duration
 
 internal fun track(id: Long, title: String = "Song $id") = Track(
@@ -54,6 +56,11 @@ internal fun testCarLibrary(
     library: StateFlow<LibraryIndex>,
     db: CollectionDb = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), CollectionDb::class.java).build(),
 ) = CarLibrary({ library.value }, CollectionRepository(db, library), RuntimeEnvironment.getApplication(), library)
+
+/** Không có bản lưu nào, và những gì lưu trong test thì mất theo test. */
+@UnstableApi
+internal fun testQueueKeeper(player: QueuePlayer, library: StateFlow<LibraryIndex>, scope: CoroutineScope) =
+    QueueKeeper(player, QueueStore(File.createTempFile("queue", null).apply { delete(); deleteOnExit() }, scope), library, scope)
 
 /** Chạy việc trên luồng chính tới khi [condition] đúng, vì trình phát làm việc ở luồng riêng. */
 internal fun waitUntil(what: String, condition: () -> Boolean) {

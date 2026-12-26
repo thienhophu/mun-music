@@ -37,6 +37,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.munmusic.app.MainActivity
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
+import com.munmusic.app.library.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -47,6 +48,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 private const val MESSAGE = "message"
@@ -80,6 +82,7 @@ fun offloadPreferences(): AudioOffloadPreferences = AudioOffloadPreferences.Buil
 class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var session: MediaLibrarySession? = null
+    private var queue: QueueKeeper? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -117,13 +120,16 @@ class PlaybackService : MediaLibraryService() {
             },
         )
 
+        val keeper = QueueKeeper(player, container.savedQueue, library.index, scope)
+        queue = keeper
+
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelName(R.string.playback_channel)
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_note) },
         )
-        session = MediaLibrarySession.Builder(this, player, SessionCallback(scope, car))
+        session = MediaLibrarySession.Builder(this, player, SessionCallback(scope, car, keeper))
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -149,6 +155,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        queue?.save()
+        queue = null
         scope.cancel()
         session?.run {
             player.release()
@@ -195,6 +203,7 @@ internal fun modeButtons(context: Context, player: Player): List<CommandButton> 
 internal class SessionCallback(
     private val scope: CoroutineScope,
     private val car: CarLibrary,
+    private val queue: QueueKeeper,
     private val sendError: (MediaSession, ControllerInfo, SessionError) -> Unit = MediaSession::sendError,
 ) : MediaLibrarySession.Callback {
 
@@ -231,6 +240,12 @@ internal class SessionCallback(
         val cannotVerify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
             controller.controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION
         return session.isAutoCompanionController(controller) && (controller.isPackageNameVerified || cannotVerify)
+    }
+
+    /** Mở app mà trình phát đang trống thì đưa hàng chờ lần trước về. Thông báo của Media3 cũng nối bằng uid của app này. */
+    override fun onPostConnect(session: MediaSession, controller: ControllerInfo) {
+        val app = controller.uid == Process.myUid() && !session.isMediaNotificationController(controller)
+        if (app) queue.restoreIfEmpty()
     }
 
     override fun onCustomCommand(
@@ -364,17 +379,29 @@ internal class SessionCallback(
         }
     }
 
-    /** Bấm phát khi hàng chờ còn trống, ví dụ vừa lên xe: mọi bài, từ bài đầu. */
+    /**
+     * Bấm phát khi hàng chờ còn trống, ví dụ vừa lên xe: hàng chờ lần trước, đúng chỗ đang nghe. Không có thì mọi bài, từ
+     * bài đầu.
+     */
     override fun onPlaybackResumption(
         mediaSession: MediaSession,
         controller: ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-        // Không phải để phát thì chỉ là hỏi bài nào sẽ phát, người dùng chưa bấm gì nên không báo lỗi.
-        val songs = car.queueForSearch("") ?: refuse(mediaSession, controller, explain = isForPlayback)
-        val needed = if (isForPlayback) songs.tracks else songs.tracks.take(1)
-        MediaItemsWithStartPosition(needed.map { it.toMediaItem() }, 0, C.TIME_UNSET)
+        val saved = car.index()?.let { queue.saved(it) }
+        if (!isForPlayback) {
+            // Chỉ là hỏi bài nào sẽ phát, người dùng chưa bấm gì nên không báo lỗi.
+            val next = saved?.let { it.items[it.index] }
+                ?: allSongs(mediaSession, controller, explain = false).first().toMediaItem()
+            return@future MediaItemsWithStartPosition(listOf(next), 0, saved?.positionMs ?: C.TIME_UNSET)
+        }
+        val items = saved?.items ?: allSongs(mediaSession, controller, explain = true).map { it.toMediaItem() }
+        withContext(Dispatchers.Main) { queue.resuming(saved) }
+        MediaItemsWithStartPosition(items, saved?.index ?: 0, saved?.positionMs ?: C.TIME_UNSET)
     }
+
+    private suspend fun allSongs(session: MediaSession, controller: ControllerInfo, explain: Boolean): List<Track> =
+        car.queueForSearch("")?.tracks ?: refuse(session, controller, explain = explain)
 
     /** Không còn bài nào hợp lệ thì báo lỗi, để hàng chờ đang phát được giữ nguyên. */
     private suspend fun resolve(

@@ -10,12 +10,14 @@ import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.library.canReadAudio
 import com.munmusic.app.playback.PlaybackService
 import com.munmusic.app.playback.PlayerConnection
+import com.munmusic.app.playback.QueueStore
 import com.munmusic.app.transfer.MediaStoreTrackSink
 import com.munmusic.app.transfer.UploadIds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 /** Nơi tạo và giữ các đối tượng sống cùng app (dependency injection thủ công). */
 class AppContainer(context: Context) {
@@ -30,6 +32,9 @@ class AppContainer(context: Context) {
     val library = LibraryRepository(scanner::scan, scanner.changes, appScope)
 
     val collection = CollectionRepository(CollectionDb.open(appContext), library.index)
+
+    /** Nằm ngoài bản sao lưu của Android: hàng chờ chỉ có nghĩa trên máy này. */
+    val savedQueue = QueueStore(File(appContext.noBackupFilesDir, "queue"), appScope)
 
     val trackSink = MediaStoreTrackSink(appContext)
 

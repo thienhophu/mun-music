@@ -25,21 +25,25 @@ internal fun Timeline.playOrder(shuffle: Boolean): List<Int> = buildList(windowC
  * - Bật trộn bài hoặc mở hàng chờ mới: bài đang phát đứng đầu, các bài khác xáo trộn phía sau.
  * - Thêm bài có vị trí: phát ngay sau bài đứng trước nó trong danh sách.
  * - Thêm bài không vị trí: phát cuối cùng.
+ * - Nạp lại hàng chờ đã lưu: giữ thứ tự trộn cũ, xem [keepOrder].
  */
 @UnstableApi
 class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Random.Default) : ForwardingPlayer(exo) {
+    private var kept: Pair<List<MediaItem>, List<Int>>? = null
+
     override fun setShuffleModeEnabled(enabled: Boolean) {
         if (enabled && !shuffleModeEnabled) shuffleAfterCurrent()
         super.setShuffleModeEnabled(enabled)
     }
 
-    override fun setMediaItems(mediaItems: List<MediaItem>) = newQueue { super.setMediaItems(mediaItems) }
+    override fun setMediaItems(mediaItems: List<MediaItem>) =
+        newQueue(mediaItems) { super.setMediaItems(mediaItems) }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) =
-        newQueue { super.setMediaItems(mediaItems, resetPosition) }
+        newQueue(mediaItems) { super.setMediaItems(mediaItems, resetPosition) }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
-        newQueue { super.setMediaItems(mediaItems, startIndex, startPositionMs) }
+        newQueue(mediaItems) { super.setMediaItems(mediaItems, startIndex, startPositionMs) }
 
     override fun addMediaItem(mediaItem: MediaItem) = addMediaItems(listOf(mediaItem))
 
@@ -54,9 +58,17 @@ class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Rando
             super.addMediaItems(index, mediaItems)
         }
 
-    private inline fun newQueue(change: () -> Unit) {
+    /** Lần tới hàng chờ được đặt thành đúng [mediaItems] thì dùng lại thứ tự trộn [order], không xáo mới. */
+    internal fun keepOrder(mediaItems: List<MediaItem>, order: List<Int>) {
+        kept = mediaItems to order
+    }
+
+    private inline fun newQueue(mediaItems: List<MediaItem>, change: () -> Unit) {
+        val order = kept?.takeIf { it.first == mediaItems }?.second
+        kept = null
         change()
-        if (shuffleModeEnabled) shuffleAfterCurrent()
+        if (!shuffleModeEnabled) return
+        if (order != null) setOrder(order) else shuffleAfterCurrent()
     }
 
     private fun shuffleAfterCurrent() {

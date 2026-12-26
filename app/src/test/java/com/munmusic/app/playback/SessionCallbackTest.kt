@@ -58,7 +58,7 @@ class SessionCallbackTest {
     private val collection = CollectionRepository(db, library)
     private val player = QueuePlayer(testExoPlayer())
     private val errors = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
-    private val callback = SessionCallback(scope, testCarLibrary(library, db)) { session, controller, error ->
+    private val callback = SessionCallback(scope, testCarLibrary(library, db), testQueueKeeper(player, library, scope)) { session, controller, error ->
         errors += controller.packageName to error.message
         session.sendError(controller, error)
     }
@@ -292,12 +292,12 @@ class SessionCallbackTest {
     }
 
     @Test fun playOnAnEmptyQueuePlaysEverything() {
-        browser.play()
-        waitUntil("all songs") { queue().size == 30 && player.playWhenReady }
-        assertEquals(0, player.currentMediaItemIndex)
         val hint = callback.onPlaybackResumption(session, controller(stranger, true), isForPlayback = false).result()
         assertEquals(1, hint.mediaItems.size)
         assertEquals(C.TIME_UNSET, hint.startPositionMs)
+        browser.play()
+        waitUntil("all songs") { queue().size == 30 && player.playWhenReady }
+        assertEquals(0, player.currentMediaItemIndex)
     }
 
     @Test fun playOnAnEmptyLibraryDoesNothing() {

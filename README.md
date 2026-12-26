@@ -89,13 +89,14 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 ## Cho người sửa code
 
-Ba script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
+Bốn script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
 
 | Script | Làm gì |
 |---|---|
 | `check.ps1` | test, lint, build; không cần điện thoại |
 | `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
 | `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
+| `car-test.ps1` | mở xe giả lập Desktop Head Unit; `-Keys` thử các nút điều khiển, có phát ra tiếng; `-Sessions` xem app nào đang giữ nút |
 
 ```powershell
 powershell -ExecutionPolicy RemoteSigned -File scripts\check.ps1
@@ -103,6 +104,6 @@ powershell -ExecutionPolicy RemoteSigned -File scripts\check.ps1
 
 Các script build với `--offline`, nên lần đầu phải chạy một lần có mạng để tải thư viện: `.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`.
 
-Cần đúng một điện thoại đang nối; có nhiều máy thì đặt biến `ANDROID_SERIAL`. Script tự tìm `adb` trong `local.properties`, hoặc theo biến `ADB`. Hai script điện thoại chỉ chạy khi máy đã mở khóa, đang ở màn hình chính, không phát gì và đã tắt `Receive music`. Chúng không gỡ app và không xóa dữ liệu của app. `-Playback` và `-ScreenOff` thay hàng chờ đang có trong app; `-ScreenOff` để lại điện thoại ở trạng thái khóa.
+Cần đúng một điện thoại đang nối; có nhiều máy thì đặt biến `ANDROID_SERIAL`. Script tự tìm `adb` trong `local.properties`, hoặc theo biến `ADB`. `phone-test.ps1` và `phone-perf.ps1` chỉ chạy khi máy đã mở khóa, đang ở màn hình chính, không phát gì và đã tắt `Receive music`. Chúng không gỡ app và không xóa dữ liệu của app. `-Playback` và `-ScreenOff` thay hàng chờ đang có trong app; `-ScreenOff` để lại điện thoại ở trạng thái khóa.
 
 Tài liệu kỹ thuật ở thư mục `knowledge/`, bắt đầu từ [Start here](knowledge/00%20-%20Start%20here.md).

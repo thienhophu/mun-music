@@ -21,6 +21,9 @@ function Assert-Unlocked {
     if (-not $ok) { throw 'Unlock the phone and keep the screen on.' }
 }
 
+# Danh sách này có số máy, hoặc địa chỉ IP khi nối adb qua WiFi, nên không ghi vào log.
+function Get-Forwards { @(& $script:Adb forward --list 2>$null | ForEach-Object { "$_" }) }
+
 function Test-Package([string]$Name) { (Invoke-Phone "pm list packages --user 0 $Name") -contains "package:$Name" }
 
 # Tên bài nằm trong metadata và trong câu báo lỗi. Lọc ngay trên điện thoại, nên không lên màn hình và không vào log.
@@ -132,10 +135,10 @@ try {
             if (-not $path -or -not $hasAuto) { throw 'Something is missing, see above.' }
             if (Get-Process ([IO.Path]::GetFileNameWithoutExtension($path)) -ErrorAction SilentlyContinue) { throw 'A Desktop Head Unit is already open. Close it first.' }
             Write-ManualSteps
-            if ((Invoke-Adb forward --list) -match "\s$port\s") { throw "$port is already forwarded. Remove it with: & '$script:Adb' forward --remove $port" }
+            if ((Get-Forwards) -match "\s$port\s") { throw "$port is already forwarded. Remove it with: & '$script:Adb' forward --remove $port" }
             $forwarded = $true
             Invoke-Adb forward --no-rebind $port $port | Out-Null
-            $ready = [bool]((Invoke-Adb forward --list) -match "^$([regex]::Escape($script:Device))\s+$port\s+$port")
+            $ready = [bool]((Get-Forwards) -match "^$([regex]::Escape($script:Device))\s+$port\s+$port")
             Write-Check 'port 5277 forwarded' $ready
             if (-not $ready) { throw 'adb could not forward the port.' }
             # Phải chạy từ thư mục của nó để thấy các file cấu hình.
@@ -153,7 +156,7 @@ try {
     if ($forwarded) {
         # Rút cáp thì adb tự bỏ chuyển tiếp; hỏi lại danh sách mới biết chắc.
         & $script:Adb -s $script:Device forward --remove $port 2>$null | Out-Null
-        $left = @(& $script:Adb forward --list 2>$null) -match "\s$port\s"
+        $left = (Get-Forwards) -match "\s$port\s"
         Write-Check 'port forward removed' (-not $left)
     }
 }

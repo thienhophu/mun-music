@@ -207,11 +207,13 @@ private val RANGE = Regex("bytes=(\\d*)-(\\d*)")
 private fun partOf(header: String?, length: Long): Part {
     val (first, last) = header?.let(RANGE::matchEntire)?.destructured ?: return Part.Whole
     if (first.isEmpty()) {
-        val count = last.toLongOrNull() ?: return Part.Whole
+        if (last.isEmpty()) return Part.Whole
+        val count = last.toLongOrNull() ?: Long.MAX_VALUE
         return if (count == 0L || length == 0L) Part.Outside else Part.Bytes((length - count).coerceAtLeast(0) until length)
     }
-    val from = first.toLongOrNull() ?: return Part.Whole
-    val to = if (last.isEmpty()) Long.MAX_VALUE else last.toLongOrNull() ?: return Part.Whole
+    // Số quá lớn so với Long thì cũng ở ngoài file.
+    val from = first.toLongOrNull() ?: Long.MAX_VALUE
+    val to = last.toLongOrNull() ?: Long.MAX_VALUE
     return when {
         to < from -> Part.Whole
         from >= length -> Part.Outside

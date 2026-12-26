@@ -93,8 +93,10 @@ class SpeakerServerTest {
             assertEquals(0, it.body.size)
         }
         assertEquals(416, range("bytes=-0").status)
+        assertEquals("too big for a number", 416, range("bytes=99999999999999999999-").status)
+        assertEquals(206, range("bytes=0-99999999999999999999").status)
         // Nhiều đoạn hoặc sai cú pháp: HTTP cho phép coi như không có Range.
-        for (ignored in listOf("bytes=0-1,5-6", "bytes=9-1", "bytes=abc", "lines=1-2", "bytes=-", "bytes=99999999999999999999-")) {
+        for (ignored in listOf("bytes=0-1,5-6", "bytes=9-1", "bytes=abc", "lines=1-2", "bytes=-")) {
             assertEquals(ignored, 200, range(ignored).status)
         }
         assertEquals(0, open.get())

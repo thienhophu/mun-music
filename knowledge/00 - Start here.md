@@ -35,6 +35,6 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 | #munmusic/thiet-ke | thiết kế và kế hoạch |
 | #munmusic/nen-tang | cài đặt, build, cấu trúc project |
 | #munmusic/thu-vien | quét nhạc, tìm kiếm, playlist |
-| #munmusic/phat-nhac | phát nền, equalizer, Android Auto |
+| #munmusic/phat-nhac | phát nền, audio offload, Android Auto |
 | #munmusic/wifi | gửi nhạc qua WiFi |
 | #munmusic/phat-hanh | kiểm tra và phát hành |

@@ -340,6 +340,8 @@ class CarControlsTest {
         waitUntil("play") { player.playWhenReady }
         press(KeyEvent.KEYCODE_MEDIA_PAUSE)
         waitUntil("pause") { !player.playWhenReady }
+        // Bài giả chạy rất nhanh; quá 3 giây thì nút này chỉ về đầu bài.
+        player.seekTo(1, 0)
         press(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         waitUntil("previous") { player.currentMediaItemIndex == 0 }
     }

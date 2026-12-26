@@ -33,6 +33,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[5.3 Saving received files]]: lưu vào MediaStore, chạy nền, chọn địa chỉ WiFi, thử trên điện thoại
 6. **Phát hành**
    - [[6.1 Acceptance results]]: kết quả nghiệm thu, số đo, script thử lại, việc cần thử bằng tay
+   - [[6.2 Cast and car test steps]]: từng bước thử loa Google và màn hình xe, chưa bước nào được thử
 
 Hướng dẫn cài và dùng app nằm ở [README](../README.md).
 

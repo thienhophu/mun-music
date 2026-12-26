@@ -57,6 +57,10 @@ internal fun testCarLibrary(
     db: CollectionDb = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), CollectionDb::class.java).build(),
 ) = CarLibrary({ library.value }, CollectionRepository(db, library), RuntimeEnvironment.getApplication(), library)
 
+internal fun testCollection(library: StateFlow<LibraryIndex>) = CollectionRepository(
+    Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), CollectionDb::class.java).build(), library,
+)
+
 /** Không có bản lưu nào, và những gì lưu trong test thì mất theo test. */
 @UnstableApi
 internal fun testQueueKeeper(player: QueuePlayer, library: StateFlow<LibraryIndex>, scope: CoroutineScope) =

@@ -381,14 +381,15 @@ internal class SessionCallback(
 
     /**
      * Bấm phát khi hàng chờ còn trống, ví dụ vừa lên xe: hàng chờ lần trước, đúng chỗ đang nghe. Không có thì mọi bài, từ
-     * bài đầu.
+     * bài đầu. Thư viện chưa đọc xong thì từ chối: chưa biết hàng chờ cũ còn gì, mà phát mọi bài sẽ ghi đè lên nó.
      */
     override fun onPlaybackResumption(
         mediaSession: MediaSession,
         controller: ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-        val saved = car.index()?.let { queue.saved(it) }
+        val index = car.index() ?: refuse(mediaSession, controller, explain = isForPlayback)
+        val saved = queue.saved(index)
         if (!isForPlayback) {
             // Chỉ là hỏi bài nào sẽ phát, người dùng chưa bấm gì nên không báo lỗi.
             val next = saved?.let { it.items[it.index] }

@@ -18,7 +18,10 @@ import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -74,8 +77,15 @@ internal suspend fun runTransfer(
     }
 }
 
-/** Chạy [block] khi [previous] đã dọn xong. Bị hủy trong lúc chờ thì vẫn chờ, để lần sau nữa không chạy quá sớm. */
-internal fun CoroutineScope.launchAfter(previous: Job?, block: suspend CoroutineScope.() -> Unit): Job = launch {
+/**
+ * Chạy [block] khi [previous] đã dọn xong. Bị hủy trong lúc chờ thì vẫn chờ, để lần sau nữa không chạy quá sớm.
+ * ATOMIC là để cả lần bị hủy trước khi kịp bắt đầu cũng chờ; block vẫn chỉ chạy sau khi hàm này đã trả Job về.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
+internal fun CoroutineScope.launchAfter(
+    previous: Job?,
+    block: suspend CoroutineScope.() -> Unit,
+): Job = launch(start = CoroutineStart.ATOMIC) {
     withContext(NonCancellable) { previous?.join() }
     ensureActive()
     block()

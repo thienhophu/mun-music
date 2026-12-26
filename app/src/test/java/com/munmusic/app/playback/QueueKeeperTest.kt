@@ -15,6 +15,7 @@ import com.munmusic.app.library.LibraryIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -307,6 +308,23 @@ class QueueKeeperTest {
         val all = callback.onPlaybackResumption(session, car, isForPlayback = true).result()
         assertEquals(library.value.tracks.map { "${it.id}" }, all.mediaItems.map { it.mediaId })
         assertEquals(0 to C.TIME_UNSET, all.startIndex to all.startPositionMs)
+    }
+
+    /** Quét lần đầu lâu hơn thời gian chờ, rồi vừa kịp xong: phát mọi bài lúc này là ghi đè lên hàng chờ đã lưu. */
+    @Test fun aSlowFirstScanDoesNotReplaceTheSavedQueue() = with(Service()) {
+        saveQueue()
+        for (isForPlayback in listOf(true, false)) {
+            var asked = 0
+            val slow = CarLibrary(
+                { if (asked++ == 0) awaitCancellation() else library.value },
+                testCollection(library), context, library, waitMs = 50,
+            )
+            val answer = SessionCallback(appScope, slow, keeper).onPlaybackResumption(session, car, isForPlayback)
+            waitUntil("an answer") { answer.isDone }
+            assertThrows(ExecutionException::class.java) { answer.get() }
+        }
+        assertEquals((1L..5L).toList(), savedIds())
+        assertEquals(0, player.mediaItemCount)
     }
 
     /** Media3 phát hàng chờ đang có khi câu trả lời là lỗi, nên bài vừa chọn không bị đè. */

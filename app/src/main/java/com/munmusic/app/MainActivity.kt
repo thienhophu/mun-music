@@ -72,13 +72,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val up = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
-        if (!up && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
-        // Nhả phím thì không chỉnh gì, nhưng cũng không đưa cho Android nửa sau của một lần bấm.
-        val handled = if (event.action == KeyEvent.ACTION_DOWN) container.player.changeSpeakerVolume(up) else volumeKeyTaken
-        volumeKeyTaken = handled
-        return handled || super.dispatchKeyEvent(event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val isVolume = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (!isVolume) return super.onKeyDown(keyCode, event)
+        volumeKeyTaken = container.player.changeSpeakerVolume(up = keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        return volumeKeyTaken || super.onKeyDown(keyCode, event)
+    }
+
+    /** Đã nhận nửa đầu của một lần bấm thì không đưa nửa sau cho Android. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val isVolume = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        return isVolume && volumeKeyTaken || super.onKeyUp(keyCode, event)
     }
 
     // Chỉ nối với trình phát khi app đang hiện. Xoay máy thì giữ nguyên, không nối lại.

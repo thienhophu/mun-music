@@ -110,7 +110,9 @@ class Speakers internal constructor(
         val router = MediaRouter.getInstance(context)
         val selector = cast.mergedSelector
         fun publish() {
-            val found = router.routes.filter { it.isEnabled && !it.isDefaultOrBluetooth && selector != null && it.matchesSelector(selector) }
+            val found = router.routes.filter {
+                it.isEnabled && !it.isDefault && !it.isBluetooth && selector != null && it.matchesSelector(selector)
+            }
             trySend(found.map { Speaker(it.id, it.name, it.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING) })
         }
         val callback = object : MediaRouter.Callback() {

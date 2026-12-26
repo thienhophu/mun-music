@@ -38,6 +38,7 @@ import java.io.IOException
 private const val NO_ADDRESS_MS = 5_000L
 
 /** Các việc cần làm trong lúc đang nối với loa: chạy server nhạc, giữ WiFi và máy không ngủ. Không phụ thuộc thư viện Cast. */
+@UnstableApi
 internal class SpeakerServing(
     private val context: Context,
     private val scope: CoroutineScope,

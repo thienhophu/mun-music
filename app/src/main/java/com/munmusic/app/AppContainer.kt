@@ -7,6 +7,7 @@ import com.munmusic.app.collection.CollectionDb
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.MediaStoreScanner
+import com.munmusic.app.library.canReadAudio
 import com.munmusic.app.playback.PlaybackService
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.transfer.MediaStoreTrackSink
@@ -23,6 +24,9 @@ class AppContainer(context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val scanner = MediaStoreScanner(appContext.contentResolver)
 
+    /** Quyền đọc nhạc lần xem gần nhất. Đọc trước lần quét đầu, để không lỡ quyền được bật trong lúc đó. */
+    private var couldReadAudio = appContext.canReadAudio()
+
     val library = LibraryRepository(scanner::scan, scanner.changes, appScope)
 
     val collection = CollectionRepository(CollectionDb.open(appContext), library.index)
@@ -38,4 +42,14 @@ class AppContainer(context: Context) {
         MainScope(),
         sessionToken = { SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java)) },
     )
+
+    /**
+     * Quét lại nếu quyền đọc nhạc vừa được bật. Bật trong Cài đặt không tắt app, và Android không báo; màn hình thì có thể
+     * vừa được dựng và chỉ thấy quyền đã có. Gọi trên luồng chính, mỗi khi app hiện ra hoặc có nơi nối vào trình phát.
+     */
+    fun checkAudioAccess() {
+        val now = appContext.canReadAudio()
+        if (now && !couldReadAudio) library.refresh()
+        couldReadAudio = now
+    }
 }

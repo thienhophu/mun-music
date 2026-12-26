@@ -142,7 +142,11 @@ class PlaybackService : MediaLibraryService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
+        // Người dùng có thể bật quyền rồi lên xe luôn, không mở app.
+        (application as MunMusicApp).container.checkAudioAccess()
+        return session
+    }
 
     override fun onDestroy() {
         scope.cancel()

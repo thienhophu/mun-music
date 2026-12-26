@@ -40,7 +40,7 @@ class CollectionRepositoryTest {
         return id
     }
 
-    private suspend fun titles(id: Long) = repository.tracksOf(id).first().map { it.title }
+    private suspend fun titles(id: Long) = repository.entriesOf(id).first().map { it.track.title }
     private suspend fun favorites() = repository.favorites.first().map { it.title }
     private suspend fun info() = repository.playlists.first()
 

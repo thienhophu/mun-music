@@ -55,7 +55,6 @@ class CollectionReadFailureTest {
         assertEquals(emptyList<Any>(), favorites.first())
         assertEquals(emptySet<String>(), favoriteKeys.first())
         assertEquals(emptyList<PlaylistEntry>(), entriesOf(1).first())
-        assertEquals(emptyList<Any>(), tracksOf(1).first())
         assertEquals(Read.entries.toSet(), readFailures.value)
     }
 

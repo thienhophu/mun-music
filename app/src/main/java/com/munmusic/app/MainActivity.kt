@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import com.munmusic.app.library.canReadAudio
 import com.munmusic.app.playback.playable
 import com.munmusic.app.transfer.TransferService
 import com.munmusic.app.ui.MunApp
@@ -60,13 +61,18 @@ class MainActivity : ComponentActivity() {
         val query = spokenQuery(intent) ?: return
         lifecycleScope.launch {
             val found = container.library.awaitLoaded().playable(query)
-            if (found.isEmpty()) container.player.showMessage(getString(R.string.search_empty)) else container.player.play(found, 0)
+            if (found.isEmpty()) {
+                container.player.showMessage(getString(if (canReadAudio()) R.string.search_empty else R.string.permission_needed))
+            } else {
+                container.player.play(found, 0)
+            }
         }
     }
 
     // Chỉ nối với trình phát khi app đang hiện. Xoay máy thì giữ nguyên, không nối lại.
     override fun onStart() {
         super.onStart()
+        container.checkAudioAccess()
         container.player.connect()
     }
 

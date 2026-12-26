@@ -1,11 +1,8 @@
 package com.munmusic.app.ui.library
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,13 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-
-private val AUDIO_PERMISSION =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
+import com.munmusic.app.library.AUDIO_PERMISSION
+import com.munmusic.app.library.canReadAudio
 
 internal enum class AccessAction { AskPermission, OpenSettings }
 
@@ -110,9 +102,6 @@ fun rememberAudioAccess(onGranted: () -> Unit): AudioAccess {
         }
     }
 }
-
-internal fun Context.canReadAudio() =
-    checkSelfPermission(AUDIO_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.openAppSettings() =
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

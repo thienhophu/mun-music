@@ -24,6 +24,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,13 @@ internal suspend fun runTransfer(
     }
 }
 
+/** Chạy [block] khi [previous] đã dọn xong. Bị hủy trong lúc chờ thì vẫn chờ, để lần sau nữa không chạy quá sớm. */
+internal fun CoroutineScope.launchAfter(previous: Job?, block: suspend CoroutineScope.() -> Unit): Job = launch {
+    withContext(NonCancellable) { previous?.join() }
+    ensureActive()
+    block()
+}
+
 /**
  * Giữ server nhận nhạc chạy khi tắt màn hình. Chỉ bật từ giao diện, qua [start].
  *
@@ -103,9 +111,8 @@ class TransferService : Service() {
         if (session?.isActive == true) return
         val previous = session
         _state.update { TransferState.Starting(it.log) }
-        session = scope.launch {
-            // Lần trước có thể còn đang dọn file dở và giữ cổng 8080.
-            previous?.join()
+        // Lần trước có thể còn đang dọn file dở và giữ cổng 8080.
+        session = scope.launchAfter(previous) {
             try {
                 val problem = receive()
                 _state.update { TransferState.Error(problem, it.log) }

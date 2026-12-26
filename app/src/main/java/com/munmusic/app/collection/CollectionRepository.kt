@@ -36,7 +36,8 @@ data class PlaylistEntry(val rowId: Long, val track: Track)
  * Vị trí ngoài danh sách thì không làm gì.
  *
  * Đọc database lỗi thì flow không ném: nó ghi log, phát giá trị rỗng và đánh dấu trong [readFailures]. Nơi nào định
- * báo "chưa có gì" phải xem đánh dấu này trước. Không xóa hay tạo lại database.
+ * báo "chưa có gì" phải xem đánh dấu này trước. App không tự xóa hay tạo lại database, nhưng
+ * file hỏng về mặt vật lý thì Android xóa: Room không đổi cách xử lý mặc định đó. Bản sao lưu của Android là chỗ dựa.
  *
  * Nơi còn theo dõi thì flow tự đọc lại sau mỗi khoảng trong [retryDelaysMs] rồi thôi; đọc được thì đánh dấu mất.
  */
@@ -72,9 +73,6 @@ class CollectionRepository(
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .guarded(Read.Entries, emptyList())
-
-    fun tracksOf(playlistId: Long): Flow<List<Track>> =
-        entriesOf(playlistId).map { entries -> entries.map { it.track } }
 
     suspend fun toggleFavorite(track: Track) = db.withTransaction {
         if (dao.deleteFavorite(track.key) == 0) dao.insert(FavoriteRow(trackKey = track.key))

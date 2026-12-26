@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import com.munmusic.app.R
@@ -86,10 +88,12 @@ fun SearchScreen(
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
     val focusManager = LocalFocusManager.current
+    val label = stringResource(R.string.search)
     TextField(
         value = query,
         onValueChange = onQuery,
-        modifier = modifier,
+        // Ô không có nhãn nhìn thấy; chữ gợi ý mất ngay khi gõ nên trình đọc màn hình cần tên riêng.
+        modifier = modifier.semantics { contentDescription = label },
         singleLine = true,
         placeholder = {
             Text(stringResource(R.string.search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis)

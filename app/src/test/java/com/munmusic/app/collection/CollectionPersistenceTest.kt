@@ -37,7 +37,7 @@ class CollectionPersistenceTest {
         }
         session {
             assertEquals(listOf(PlaylistInfo(id, "Mix", 2)), playlists.first())
-            assertEquals(listOf("b", "a"), tracksOf(id).first().map { it.title })
+            assertEquals(listOf("b", "a"), entriesOf(id).first().map { it.track.title })
             assertEquals(listOf("b"), favorites.first().map { it.title })
         }
     }

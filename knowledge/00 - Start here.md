@@ -23,6 +23,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[3.3 Playlists and favorites with Room]]: lưu playlist, yêu thích, đổi thứ tự
 4. **Phát nhạc**
    - [[4.1 Background playback with Media3]]: phát nền, hàng chờ, trộn bài, bỏ qua file hỏng
+   - [[4.2 Audio offload]]: để chip âm thanh giải mã, đỡ tốn pin khi tắt màn hình
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

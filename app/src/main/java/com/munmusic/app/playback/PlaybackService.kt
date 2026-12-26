@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -45,6 +46,16 @@ internal data class PlaybackMessage(val id: Long, val text: String) {
     }
 }
 
+/**
+ * Giao việc giải mã cho chip âm thanh để đỡ tốn pin khi tắt màn hình. Máy hoặc định dạng không hỗ trợ thì
+ * Media3 tự phát theo cách thường. Đòi gapless: thà không offload còn hơn chèn khoảng lặng giữa hai bài liền nhau.
+ */
+@OptIn(UnstableApi::class)
+fun offloadPreferences(): AudioOffloadPreferences = AudioOffloadPreferences.Builder()
+    .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+    .setIsGaplessSupportRequired(true)
+    .build()
+
 /** Giữ trình phát chạy khi app không còn trên màn hình. Thông báo và foreground do Media3 lo. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -66,6 +77,8 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        exo.trackSelectionParameters =
+            exo.trackSelectionParameters.buildUpon().setAudioOffloadPreferences(offloadPreferences()).build()
         val player = QueuePlayer(exo)
 
         val skipper = BadTrackSkipper(player) { title, skipped ->

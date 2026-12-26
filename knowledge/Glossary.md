@@ -10,7 +10,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **MediaStore** | Danh mục nhạc, ảnh, video do Android quản lý; app đọc và ghi nhạc qua đây. | [[3.2 Reading music with MediaStore]] |
 | **Media3** | Thư viện phát nhạc chính thức của Android. | [[4.1 Background playback with Media3]] |
 | **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[4.1 Background playback with Media3]] |
-| **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[1.2 Implementation plan]] |
+| **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[4.2 Audio offload]] |
+| **Gapless** | Phát nối hai bài liền nhau, không chèn khoảng lặng. | [[4.2 Audio offload]] |
 | **Desktop Head Unit** | Màn hình xe giả lập trên PC để thử Android Auto. | [[1.2 Implementation plan]] |
 | **Gradle** | Công cụ build: tải thư viện, biên dịch, chạy test, đóng gói. | [[2.1 Project setup and build]] |
 | **Gradle wrapper** | Script `gradlew` đi kèm repo, tự tải đúng phiên bản Gradle. | [[2.1 Project setup and build]] |

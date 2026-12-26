@@ -40,3 +40,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **KSP** | Công cụ đọc annotation lúc build rồi sinh thêm code. | [[3.3 Playlists and favorites with Room]] |
 | **Transaction** | Một nhóm thay đổi database: hoặc xong cả, hoặc không đổi gì. | [[3.3 Playlists and favorites with Room]] |
 | **Migration** | Đoạn chuyển dữ liệu cũ sang lược đồ database mới. | [[3.3 Playlists and favorites with Room]] |
+| **Ktor CIO** | Thư viện Kotlin chạy một server HTTP nhỏ ngay trong app. | [[5.1 Transfer server and PIN]] |
+| **Token** | Chuỗi ngẫu nhiên dài chứng minh trình duyệt đã nhập đúng PIN. | [[5.1 Transfer server and PIN]] |
+| **Content-Length** | Header cho biết yêu cầu có bao nhiêu byte. | [[5.1 Transfer server and PIN]] |
+| **CORS** | Cơ chế cho phép trang web khác gọi vào server; app không bật. | [[5.1 Transfer server and PIN]] |
+| **CSP** | Header quy định trang web được tải và kết nối tới đâu. | [[5.1 Transfer server and PIN]] |

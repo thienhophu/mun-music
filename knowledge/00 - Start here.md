@@ -24,6 +24,8 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 4. **Phát nhạc**
    - [[4.1 Background playback with Media3]]: phát nền, hàng chờ, trộn bài, bỏ qua file hỏng
    - [[4.2 Audio offload]]: để chip âm thanh giải mã, đỡ tốn pin khi tắt màn hình
+5. **Gửi nhạc qua WiFi**
+   - [[5.1 Transfer server and PIN]]: server nhận file, mã PIN, làm sạch tên file, không để file dở
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

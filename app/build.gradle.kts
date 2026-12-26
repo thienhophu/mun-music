@@ -27,6 +27,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Ktor ghi log qua SLF4J; app không có nơi ghi nên tắt lời nhắc của nó trong test.
+        unitTests.all { it.systemProperty("slf4j.internal.verbosity", "ERROR") }
     }
 }
 
@@ -46,6 +48,8 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.palette)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.guava)
     implementation(libs.room.runtime)

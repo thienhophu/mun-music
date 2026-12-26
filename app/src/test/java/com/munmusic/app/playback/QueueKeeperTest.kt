@@ -23,6 +23,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -263,6 +264,33 @@ class QueueKeeperTest {
         settle()
         assertEquals(0, player.mediaItemCount)
         assertNull(load())
+    }
+
+    /** Xe đã đi rồi thì lần nạp sau, do app hỏi, không được mở file hay hiện thông báo. */
+    @Test fun onlyTheRestoreTheCarAskedForOpensTheSong() = with(Service()) {
+        keeper.showInCar()
+        settle()
+        assertEquals("nothing was saved", 0, player.mediaItemCount)
+        saveQueue()
+        keeper.restoreIfEmpty()
+        waitUntil("restored for the app") { ids() == (1L..5L).toList() }
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+
+        player.clearMediaItems()
+        settle()
+        saveQueue()
+        keeper.showInCar()
+        waitUntil("restored for the car") { ids() == (1L..5L).toList() }
+        assertNotEquals(Player.STATE_IDLE, player.playbackState)
+        assertFalse(player.playWhenReady)
+
+        player.stop()
+        player.clearMediaItems()
+        settle()
+        saveQueue()
+        keeper.restoreIfEmpty()
+        waitUntil("restored for the app again") { ids() == (1L..5L).toList() }
+        assertEquals(Player.STATE_IDLE, player.playbackState)
     }
 
     @Test fun modesChosenDuringTheRestoreStay() = with(Service()) {

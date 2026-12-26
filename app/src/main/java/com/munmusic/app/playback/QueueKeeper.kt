@@ -38,8 +38,8 @@ internal class QueueKeeper(
     private var modesChosen = false
     private var applying = false
 
-    /** Màn hình xe đang mở app, xem [showInCar]. */
-    private var inCar = false
+    /** Xe đang chờ hàng chờ được nạp, xem [showInCar]. Chỉ tính cho một lần nạp: Media3 không báo khi xe đi. */
+    private var carIsWaiting = false
 
     private var restoring: Job? = null
 
@@ -51,14 +51,17 @@ internal class QueueKeeper(
     fun restoreIfEmpty() {
         if (player.mediaItemCount > 0 || restoring?.isActive == true) return
         restoring = scope.launch(Dispatchers.Main) {
-            val queue = saved(library.first { it.tracks.isNotEmpty() }) ?: return@launch
+            val queue = saved(library.first { it.tracks.isNotEmpty() })
+            val forCar = carIsWaiting
+            carIsWaiting = false
+            if (queue == null) return@launch
             if (player.mediaItemCount > 0) return@launch
             // Bấm phát lúc không có gì để phát vẫn để lại ý định phát.
             player.pause()
             expect(queue)
             // Không prepare khi chỉ có app: chưa ai bấm phát thì không mở file và không hiện thông báo.
             player.setMediaItems(queue.items, queue.index, queue.positionMs)
-            if (inCar) player.prepare()
+            if (forCar) player.prepare()
         }
     }
 
@@ -67,8 +70,8 @@ internal class QueueKeeper(
      * gì để phát, và xe không mở màn hình đang phát.
      */
     fun showInCar() {
-        inCar = true
         if (player.mediaItemCount == 0) {
+            carIsWaiting = true
             restoreIfEmpty()
         } else if (player.playbackState == Player.STATE_IDLE) {
             // Dừng vì lỗi thì ý định phát vẫn còn, mà vừa nối xe không được tự phát.
@@ -88,6 +91,7 @@ internal class QueueKeeper(
     fun resuming(queue: RestoredQueue?) {
         check(player.mediaItemCount == 0) { "The queue is no longer empty" }
         restoring?.cancel()
+        carIsWaiting = false
         queue?.let(::expect)
     }
 
@@ -108,6 +112,7 @@ internal class QueueKeeper(
         if (!timeline.isEmpty) hadQueue = true
         // Kể cả khi hàng chờ lại trống: người dùng vừa tự xóa, không đưa bản cũ về.
         restoring?.cancel()
+        carIsWaiting = false
     }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {

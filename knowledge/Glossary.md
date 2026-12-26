@@ -12,3 +12,11 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[1.2 Implementation plan]] |
 | **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[1.2 Implementation plan]] |
 | **Desktop Head Unit** | Màn hình xe giả lập trên PC để thử Android Auto. | [[1.2 Implementation plan]] |
+| **Gradle** | Công cụ build: tải thư viện, biên dịch, chạy test, đóng gói. | [[2.1 Project setup and build]] |
+| **Gradle wrapper** | Script `gradlew` đi kèm repo, tự tải đúng phiên bản Gradle. | [[2.1 Project setup and build]] |
+| **AGP** | Android Gradle Plugin, phần giúp Gradle build được app Android. | [[2.1 Project setup and build]] |
+| **APK** | File cài đặt app Android. | [[2.1 Project setup and build]] |
+| **compileSdk** | Phiên bản bộ API Android dùng lúc biên dịch. | [[2.1 Project setup and build]] |
+| **BOM** | Danh sách phiên bản của một nhóm thư viện đã được thử đi cùng nhau. | [[2.1 Project setup and build]] |
+| **Jetpack Compose** | Cách viết giao diện Android bằng hàm Kotlin, không dùng file XML layout. | [[2.1 Project setup and build]] |
+| **Robolectric** | Giả lập Android trên PC để chạy test không cần điện thoại. | [[2.1 Project setup and build]] |

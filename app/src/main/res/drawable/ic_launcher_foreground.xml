@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trăng khuyết ("mun" gợi mặt trăng) ôm một nốt nhạc. Hình nằm trong vùng an toàn 66dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/icon_moon"
+        android:pathData="M50,26 A28,28 0 1,0 82,66 A23,23 0 0,1 50,26 Z" />
+    <path
+        android:fillColor="@color/icon_note"
+        android:pathData="M66,32 h5 c1,6 10,8 10,17 c-3,-5 -7,-6 -10,-7 v19 a8,7 0 1,1 -5,-6.5 Z" />
+</vector>

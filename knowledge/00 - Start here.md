@@ -15,6 +15,8 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 1. **Thiết kế**
    - [[1.1 First version design]]: app làm gì, không làm gì, vì sao
    - [[1.2 Implementation plan]]: 11 task và cách kiểm tra từng task
+2. **Nền tảng**
+   - [[2.1 Project setup and build]]: cài công cụ, chạy test, tạo bản cài thử
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

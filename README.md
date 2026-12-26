@@ -1,0 +1,102 @@
+# Mun Music
+
+App Android nghe nhạc offline. Nhạc được gửi từ máy tính vào điện thoại qua WiFi bằng cách kéo thả trên trình duyệt, không cần cáp hay cloud. App phát nhạc nền, chạy được trên xe qua Android Auto.
+
+- **Thư viện:** mọi bài nhạc trong máy, chia theo Songs, Folders, Playlists, Favorites. Tìm không cần dấu: gõ `son tung` ra "Sơn Tùng".
+- **Phát nhạc:** hàng chờ, trộn bài, lặp lại, tua, ảnh bìa, thông tin chất lượng. Điều khiển được từ thông báo và màn hình khóa. Mở lại app thì hàng chờ cũ vẫn còn, ở trạng thái tạm dừng.
+- **Định dạng nhận qua WiFi:** MP3, M4A, AAC, FLAC, WAV, OGG, Opus.
+- Cần Android 10 trở lên. Chữ trong app là tiếng Anh, chỉ có nền tối, chỉ dùng màn hình dọc.
+
+## Cài đặt
+
+Cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại, cắm cáp, rồi chạy trong thư mục project:
+
+```powershell
+.\gradlew.bat :app:assembleRelease
+adb install -r app\build\outputs\apk\release\app-release.apk
+```
+
+Mở app và cho phép đọc nhạc. Lần sau cài bản mới cũng dùng đúng hai lệnh này: playlist và yêu thích được giữ nguyên. **Đừng gỡ app để cài lại**, gỡ là mất playlist và yêu thích. File nhạc thì vẫn còn.
+
+## Gửi nhạc từ máy tính
+
+1. Điện thoại và máy tính cùng một mạng WiFi (máy tính cắm dây vào cùng bộ phát cũng được).
+2. Trong app bấm `Add music`, bật `Receive music`.
+3. Mở địa chỉ app đang hiện, dạng `http://...:8080`, bằng trình duyệt trên máy tính rồi nhập PIN.
+4. Kéo file hoặc cả thư mục vào trang. Bài nào xong thì tự vào thư viện.
+5. Xong thì **tắt `Receive music`**.
+
+- Nhạc nằm ở `Music/MunMusic`, giữ nguyên thư mục con. File trùng tên được thêm số, không ghi đè.
+- Tắt màn hình vẫn nhận tiếp, vuốt app khỏi danh sách gần đây thì dừng.
+- Mỗi lần bật có PIN mới. Rớt WiFi thì bật lại, nhập PIN mới, bấm `Continue` hoặc `Retry failed files` trên trang.
+
+## Dùng trên xe với Android Auto
+
+App không cài từ Play Store nên phải cho phép một lần:
+
+1. Trên điện thoại vào Cài đặt, tìm "Android Auto".
+2. Chạm "Phiên bản" (Version) khoảng 10 lần để bật chế độ nhà phát triển.
+3. Mở menu ba chấm, chọn "Cài đặt cho nhà phát triển" (Developer settings), bật **"Unknown sources"**.
+4. Mở Mun Music trên điện thoại một lần và cho phép đọc nhạc.
+5. Vẫn không thấy trên xe thì vào "Tùy chỉnh trình chạy" (Customize launcher), đánh dấu Mun Music.
+
+## Kết quả đo
+
+Đo ngày 2026-12-27 trên Pixel 7, Android 16, bản release, trừ chỗ ghi khác.
+
+| Việc | Kết quả |
+|---|---|
+| Khởi động | khoảng 0,22 giây; lần đầu sau khi cài 0,26 đến 0,40 giây |
+| Cuộn danh sách bài hát | 0 đến 0,5 % khung hình bị chậm |
+| Bộ nhớ sau khi cuộn | 137 MB với thư viện vài chục bài |
+| Server ghi vào máy | 140 đến 158 MB/s (file 300 MB, máy chỉ còn trống 1,2 GB) |
+| Server, bỏ dữ liệu | 175 đến 196 MB/s (1 GB) |
+| Kết nối thuần trong máy, không có server | 607 đến 1117 MB/s (1 GB) |
+| Kết nối thuần từ máy tính tới điện thoại qua WiFi | 82 đến 113 MB/s |
+
+Ba dòng "trong máy" đo bằng test gửi và nhận ngay trên điện thoại, với bản release giữ thêm vài lớp cho test. Server chậm hơn nhiều so với kết nối thuần trong máy, nhưng vẫn nhanh hơn mức trần của WiFi, nên khi gửi thật WiFi mới là chỗ chậm. Tốc độ gửi thật từ trình duyệt **chưa đo**.
+
+Đã thử và đạt:
+- Phát đủ MP3, M4A, AAC, FLAC, WAV, Opus và OGG chứa Opus. File hỏng thì báo rồi sang bài sau.
+- Playlist, yêu thích, đổi thứ tự, trộn bài, nhớ hàng chờ sau khi app bị tắt hẳn.
+- Tự sang bài tiếp khi tắt màn hình, và chip âm thanh tự giải mã để đỡ tốn pin.
+- Bật tắt nhận nhạc, mở được trang gửi từ máy tính. Phần nhận và lưu file được thử bằng test chạy trên điện thoại.
+
+## Chưa kiểm tra
+
+- Kéo thả thật từ trình duyệt vào điện thoại, tốc độ của việc đó, rớt WiFi giữa chừng, gửi khi tắt màn hình, hotspot.
+- Android Auto trên màn hình xe hoặc xe thật.
+- Bấm nút bằng tay trên màn hình khóa, tai nghe, rút tai nghe, cuộc gọi.
+- File OGG Vorbis (không có công cụ tạo file thử). Máy khác Pixel 7, Android 10 đến 15.
+- Mức pin tiết kiệm được.
+
+Các bước thử bằng tay và kết quả cần thấy: [Acceptance results](knowledge/06%20-%20Release/6.1%20Acceptance%20results.md).
+
+## Giới hạn đã biết
+
+- **Nhận nhạc không tự tắt.** Quên tắt thì điện thoại không ngủ được và tốn pin.
+- **Đường truyền là HTTP, không mã hóa.** Chỉ dùng trên WiFi tin cậy, không dùng WiFi quán cà phê.
+- **Bản release ký bằng khóa debug của máy tính đã build.** Build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
+- **Hàng chờ rất dài làm app khựng.** Mở một danh sách 5000 bài thì app giật khoảng 6 giây, có lúc đứng gần 3 giây; mỗi lần sang bài cũng có thể khựng. Vài trăm bài thì ít hơn nhiều (chưa đo).
+- **Danh sách dài trên xe bị cắt** ở khoảng 150 đến 350 bài và có dòng `Showing the first ... of ...`. Tìm kiếm, thư mục và hàng chờ vẫn tới được mọi bài.
+- **Chip âm thanh chỉ giải mã giúp một số file.** Trên Pixel 7: M4A và MP3 không ghi phần đệm. MP3 có ghi phần đệm (thường gặp, do LAME tạo), AAC rời, FLAC, WAV, Opus phát theo cách thường: nghe vẫn bình thường, chỉ không tiết kiệm pin thêm.
+- **Tên mất dấu chấm ở đầu:** `...Baby.mp3` thành `Baby.mp3`.
+- Đổi tên hoặc chuyển thư mục một file nhạc thì bài đó rời khỏi playlist và yêu thích.
+
+## Cho người sửa code
+
+Ba script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
+
+| Script | Làm gì |
+|---|---|
+| `check.ps1` | test, lint, build; không cần điện thoại |
+| `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
+| `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
+
+```powershell
+powershell -ExecutionPolicy RemoteSigned -File scripts\check.ps1
+```
+
+Hai script điện thoại chỉ chạy khi máy đã mở khóa, đang ở màn hình chính và không phát gì. Chúng không gỡ app và không xóa dữ liệu của app. `-Playback` và `-ScreenOff` thay hàng chờ đang có trong app; `-ScreenOff` để lại điện thoại ở trạng thái khóa.
+
+Tài liệu kỹ thuật ở thư mục `knowledge/`, bắt đầu từ [Start here](knowledge/00%20-%20Start%20here.md).

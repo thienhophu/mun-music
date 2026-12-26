@@ -59,3 +59,5 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Hotspot** | Điện thoại tự phát WiFi cho máy khác nối vào. | [[5.3 Saving received files]] |
 | **Instrumented test** | Test chạy ngay trên điện thoại, dùng Android thật. | [[5.3 Saving received files]] |
 | **Loopback** | Địa chỉ `127.0.0.1`, máy tự nói chuyện với chính nó, không qua WiFi. | [[5.3 Saving received files]] |
+| **Janky frame** | Khung hình vẽ không kịp lượt làm mới màn hình, mắt thấy như khựng. | [[6.1 Acceptance results]] |
+| **PSS** | Phần bộ nhớ thật một app đang dùng. | [[6.1 Acceptance results]] |

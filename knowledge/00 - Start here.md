@@ -29,6 +29,10 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[5.1 Transfer server and PIN]]: server nhận file, mã PIN, làm sạch tên file, không để file dở
    - [[5.2 Drag and drop upload page]]: trang web kéo thả, đọc thư mục lớn, báo đúng lỗi khi mất kết nối
    - [[5.3 Saving received files]]: lưu vào MediaStore, chạy nền, chọn địa chỉ WiFi, thử trên điện thoại
+6. **Phát hành**
+   - [[6.1 Acceptance results]]: kết quả nghiệm thu, số đo, script thử lại, việc cần thử bằng tay
+
+Hướng dẫn cài và dùng app nằm ở [README](../README.md).
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

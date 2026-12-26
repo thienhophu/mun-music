@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -104,7 +105,12 @@ class PlayerConnection(
 
     fun connect() {
         if (connecting != null) return
-        val future = MediaController.Builder(context, sessionToken()).setListener(sessionListener).buildAsync()
+        // Không có dòng này thì phím âm lượng không bao giờ tới được loa nối sau khi mở app: danh sách lệnh tới trước thông
+        // tin thiết bị, nên Media3 bỏ các lệnh âm lượng vì tưởng còn phát trên máy, và không xét lại.
+        val future = MediaController.Builder(context, sessionToken())
+            .setAllowDeviceVolumeCommandsForLocalPlayback(true)
+            .setListener(sessionListener)
+            .buildAsync()
         connecting = future
         future.addListener({ if (future === connecting) onConnected(future) }, context.mainExecutor)
     }
@@ -200,6 +206,16 @@ class PlayerConnection(
 
     fun removeFromQueue(index: Int) = run {
         if (index in 0 until it.mediaItemCount) it.removeMediaItem(index)
+    }
+
+    /** Phím âm lượng của máy chỉnh loa khi nhạc đang ở loa. false nghĩa là để Android chỉnh máy như thường. */
+    fun changeSpeakerVolume(up: Boolean): Boolean {
+        val player = controller ?: return false
+        val isReady = player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE &&
+            player.isCommandAvailable(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
+        if (!isReady) return false
+        if (up) player.increaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI) else player.decreaseDeviceVolume(C.VOLUME_FLAG_SHOW_UI)
+        return true
     }
 
     fun togglePlay() = run {

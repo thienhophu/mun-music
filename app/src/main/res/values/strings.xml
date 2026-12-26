@@ -54,6 +54,23 @@
     <string name="repeat_all">All songs</string>
     <string name="repeat_one">This song</string>
 
+    <string name="devices">Devices</string>
+    <string name="devices_playing_on">Devices, playing on %s</string>
+    <string name="devices_current">Playing here</string>
+    <string name="devices_phone">This phone</string>
+    <string name="devices_outputs">Bluetooth and other outputs</string>
+    <string name="devices_connecting">Connecting…</string>
+    <string name="devices_searching">Looking for speakers…</string>
+    <string name="devices_none">No Google speakers found. They must be on the same WiFi as this phone.</string>
+    <string name="devices_no_wifi">Connect to WiFi to find Google speakers.</string>
+    <string name="devices_no_play_services">Google speakers need Google Play services, which this phone doesn\'t have.</string>
+    <string name="devices_warning">Only use speakers on WiFi you trust. Music is not encrypted on its way there.</string>
+    <string name="speaker_unnamed">Speaker</string>
+    <string name="speaker_lost">Disconnected from the speaker</string>
+    <string name="speaker_connect_failed">Couldn\'t connect to the speaker</string>
+    <string name="speaker_no_wifi">WiFi connection lost. Playback on the speaker stopped.</string>
+    <string name="speaker_failed">Couldn\'t send music to the speaker</string>
+
     <string name="queue">Queue</string>
     <string name="queue_count">%d in queue</string>
     <string name="queue_remove">Remove %s from queue</string>

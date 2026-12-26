@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import com.munmusic.app.R
+import com.munmusic.app.cast.Speakers
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.playback.PlayerState
@@ -78,6 +79,7 @@ fun NowPlayingScreen(
     track: Track,
     state: PlayerState,
     player: PlayerConnection,
+    speakers: Speakers,
     favorite: Boolean?,
     onToggleFavorite: () -> Unit,
     onClose: () -> Unit,
@@ -102,6 +104,7 @@ fun NowPlayingScreen(
                         Cover(track, Modifier.fillMaxHeight())
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                             Details(track, state, player, heart)
+                            DeviceButton(speakers)
                         }
                     }
                 } else {
@@ -110,6 +113,7 @@ fun NowPlayingScreen(
                     }
                     Column(Modifier.padding(horizontal = 24.dp)) {
                         Details(track, state, player, heart)
+                        DeviceButton(speakers, Modifier.padding(vertical = 4.dp))
                     }
                 }
             }

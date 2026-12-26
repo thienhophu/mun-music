@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -29,6 +30,7 @@ internal fun spokenQuery(intent: Intent): String? {
 
 class MainActivity : ComponentActivity() {
     private val container get() = (application as MunMusicApp).container
+    private var volumeKeyTaken = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
                     container.library,
                     container.player,
                     container.collection,
+                    container.speakers,
                     transfer = TransferService.state,
                     onTransfer = { on -> if (on) TransferService.start(this) else TransferService.stop(this) },
                 )
@@ -67,6 +70,15 @@ class MainActivity : ComponentActivity() {
                 container.player.play(found, 0)
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val up = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (!up && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+        // Nhả phím thì không chỉnh gì, nhưng cũng không đưa cho Android nửa sau của một lần bấm.
+        val handled = if (event.action == KeyEvent.ACTION_DOWN) container.player.changeSpeakerVolume(up) else volumeKeyTaken
+        volumeKeyTaken = handled
+        return handled || super.dispatchKeyEvent(event)
     }
 
     // Chỉ nối với trình phát khi app đang hiện. Xoay máy thì giữ nguyên, không nối lại.

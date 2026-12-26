@@ -3,6 +3,7 @@ package com.munmusic.app
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.session.SessionToken
+import com.munmusic.app.cast.Speakers
 import com.munmusic.app.collection.CollectionDb
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
@@ -40,6 +41,8 @@ class AppContainer(context: Context) {
 
     /** Sống lâu hơn từng lần bật server, để gửi lại sau khi tắt bật không lưu hai bản. */
     internal val uploadIds = UploadIds()
+
+    val speakers = Speakers(appContext, MainScope())
 
     val player = PlayerConnection(
         appContext,

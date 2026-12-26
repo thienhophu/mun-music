@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.munmusic.app.R
+import com.munmusic.app.cast.Speakers
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
@@ -57,6 +58,7 @@ fun MunApp(
     library: LibraryRepository,
     player: PlayerConnection,
     collection: CollectionRepository,
+    speakers: Speakers,
     transfer: StateFlow<TransferState>,
     onTransfer: (on: Boolean) -> Unit,
 ) {
@@ -163,6 +165,7 @@ fun MunApp(
                     track = current,
                     state = state,
                     player = player,
+                    speakers = speakers,
                     favorite = isFavorite(current, favoriteKeys),
                     onToggleFavorite = { act { toggleFavorite(current) } },
                     onClose = { expanded = false },

@@ -63,6 +63,16 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
+        <!-- Cài đặt phát ra loa Google, xem cast/SpeakerOptions.kt. -->
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.munmusic.app.cast.SpeakerOptions" />
+
+        <!-- Chỉ cần được khai báo: nhờ nó loa Cast hiện trong bảng đầu ra của Android. Nó không làm gì khi nhận tin. -->
+        <receiver
+            android:name="androidx.mediarouter.media.MediaTransferReceiver"
+            android:exported="false" />
+
         <!-- exported: app trên xe không có quyền đọc nhạc nên lấy ảnh bìa ở đây. Chỉ đọc, chỉ ảnh bìa. -->
         <provider
             android:name=".playback.ArtProvider"

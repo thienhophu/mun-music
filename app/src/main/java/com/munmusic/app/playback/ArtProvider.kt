@@ -18,12 +18,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 
 const val ART_AUTHORITY = "com.munmusic.app.art"
 
 /** Cạnh lớn nhất của ảnh bìa gửi ra ngoài app. */
-private const val MAX_ART_PX = 512
+internal const val MAX_ART_PX = 512
 
 /**
  * Số ảnh được hỏi cùng lúc, tính cả đang chờ. Android dành khoảng 15 luồng để nhận lệnh từ app khác; phải còn chỗ cho
@@ -100,7 +101,7 @@ class ArtProvider internal constructor(
     private fun toFile(cover: Bitmap): ParcelFileDescriptor {
         val file = File.createTempFile("cover", null, requireNotNull(context).cacheDir)
         try {
-            file.outputStream().use { check(cover.fitted().compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it)) }
+            file.outputStream().use { check(cover.writeJpeg(it)) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         } finally {
             file.delete()
@@ -134,3 +135,6 @@ private fun Bitmap.fitted(): Bitmap {
     fun side(px: Int) = (px.toLong() * MAX_ART_PX / largest).toInt().coerceAtLeast(1)
     return scale(side(width), side(height))
 }
+
+/** Ảnh bìa gửi ra ngoài app, tối đa [MAX_ART_PX]. */
+internal fun Bitmap.writeJpeg(to: OutputStream): Boolean = fitted().compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, to)

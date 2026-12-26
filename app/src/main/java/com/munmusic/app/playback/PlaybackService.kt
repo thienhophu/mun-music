@@ -48,6 +48,8 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.munmusic.app.MainActivity
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
+import com.munmusic.app.cast.SpeakerPlayer
+import com.munmusic.app.cast.SpeakerSession
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.Track
 import kotlinx.coroutines.CancellationException
@@ -95,6 +97,12 @@ fun offloadPreferences(): AudioOffloadPreferences = AudioOffloadPreferences.Buil
     .setIsGaplessSupportRequired(true)
     .build()
 
+/**
+ * Số bài hỏng liên tiếp trên loa trước khi dừng. Ít hơn trên điện thoại, vì khi loa không tới được điện thoại thì bài nào
+ * cũng hỏng, và mỗi bài mất tới 20 giây.
+ */
+private const val SPEAKER_SKIPS = 5
+
 /** Thời gian Media3 cần để tự lên foreground sau khi đã có hàng chờ, gồm cả lúc nó chờ xem nút phát có được bấm đúp. */
 private const val SETTLE_MS = 1_000L
 
@@ -105,6 +113,10 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var queue: QueueKeeper? = null
     private var callback: SessionCallback? = null
+    private var phone: ExoPlayer? = null
+    private var speaker: SpeakerPlayer? = null
+    private var speakerSession: SpeakerSession? = null
+    private var speakersAsked = false
 
     /** [com.munmusic.app.library.Track.key] của các bài yêu thích; null khi database chưa trả lời hoặc đọc không được. */
     private var favorites: Set<String>? = null
@@ -132,15 +144,19 @@ class PlaybackService : MediaLibraryService() {
             .build()
         exo.trackSelectionParameters =
             exo.trackSelectionParameters.buildUpon().setAudioOffloadPreferences(offloadPreferences()).build()
-        val player = QueuePlayer(exo)
+        val speaker = SpeakerPlayer(exo)
+        val player = QueuePlayer(speaker, exo)
+        phone = exo
+        this.speaker = speaker
 
-        val skipper = BadTrackSkipper(player) { title, skipped ->
+        val skipper = BadTrackSkipper(player, limit = { if (speaker.isCasting) SPEAKER_SKIPS else Int.MAX_VALUE }) { title, skipped ->
             val text = getString(if (skipped) R.string.track_skipped else R.string.track_failed, title)
-            session?.setSessionExtras(PlaybackMessage(SystemClock.elapsedRealtimeNanos(), text).toExtras())
+            say(text)
             // Để xe cũng thấy. Chờ sang bài kế xong đã: khi trình phát còn lỗi thì Media3 chỉ gửi lỗi của trình phát.
             if (skipped) Handler(Looper.getMainLooper()).post { session?.sendError(SessionError(SessionError.ERROR_IO, text)) }
         }
         player.addListener(skipper)
+        speaker.onAudible = skipper::onTrackAudible
         exo.addAudioOffloadListener(skipper.offloadListener())
         exo.addAnalyticsListener(
             object : AnalyticsListener {
@@ -189,7 +205,28 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         // Người dùng có thể bật quyền rồi lên xe luôn, không mở app.
         (application as MunMusicApp).container.checkAudioAccess()
+        if (controllerInfo.uid == Process.myUid()) findSpeakers()
         return session
+    }
+
+    /**
+     * Chỉ khi app mở ra, và chỉ sau khi luồng chính rảnh: phát nhạc trên xe hay từ tai nghe không cần tới loa Google. Máy
+     * không có Google Play services thì mọi thứ vẫn như trước.
+     */
+    private fun findSpeakers() {
+        if (speakersAsked) return
+        speakersAsked = true
+        scope.launch(Dispatchers.Main) {
+            val speakers = (application as MunMusicApp).container.speakers
+            val cast = speakers.cast() ?: return@launch
+            val speaker = speaker ?: return@launch
+            speakerSession = SpeakerSession(this@PlaybackService, scope, cast, speakers, speaker, phone ?: return@launch) { say(getString(it)) }
+        }
+    }
+
+    /** Hiện một câu trong app. */
+    private fun say(text: String) {
+        session?.setSessionExtras(PlaybackMessage(SystemClock.elapsedRealtimeNanos(), text).toExtras())
     }
 
     /** Mỗi lần gửi là cả thông báo và màn hình xe vẽ lại, nên chỉ gửi khi có gì đổi. */
@@ -245,12 +282,14 @@ class PlaybackService : MediaLibraryService() {
      * nhận lấy việc này. Không dùng onUpdateNotification: sau lần gọi super đầu tiên Media3 luôn tự cập nhật.
      */
     override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
+        // Đang nối loa thì giữ foreground cả khi tạm dừng: mất service là mất server mà loa đang tải nhạc.
+        val required = startInForegroundRequired || speaker?.isCasting == true
         if (early != null) {
-            if (!startInForegroundRequired || session.player.mediaItemCount == 0) return Futures.immediateVoidFuture()
+            if (!required || session.player.mediaItemCount == 0) return Futures.immediateVoidFuture()
             early?.cancel()
             early = null
         }
-        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
+        return super.onUpdateNotificationAsync(session, required)
     }
 
     /** Không phát được: không có bài nào, hoặc đang có cuộc gọi. */
@@ -282,6 +321,10 @@ class PlaybackService : MediaLibraryService() {
         queue?.save()
         queue = null
         callback = null
+        speakerSession?.close()
+        speakerSession = null
+        speaker = null
+        phone = null
         scope.cancel()
         session?.run {
             player.release()

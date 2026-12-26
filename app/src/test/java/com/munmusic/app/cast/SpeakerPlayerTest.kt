@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.google.android.gms.cast.CastStatusCodes
 import com.google.android.gms.cast.MediaStatus
 import com.munmusic.app.cast.SpeakerPlayer.Leaving
 import com.munmusic.app.library.LibraryIndex
@@ -626,6 +627,36 @@ class SpeakerPlayerTest {
         layer.systemMovesToPhone()
         layer.stays()
         loseTheSpeaker()
+    }
+
+    /** Loa tự mất, và hệ thống về điện thoại trước khi báo là phiên đã hỏng: đó không phải người nghe chọn. */
+    @Test fun aSessionThatBrokeIsNotAChoice() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.systemMovesToPhone()
+        layer.sessionEnded(CastStatusCodes.APPLICATION_NOT_RUNNING)
+        loseTheSpeaker()
+    }
+
+    @Test fun aSessionTheUserEndedStillGoesOnOnThePhone() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.leave(Leaving.PHONE)
+        layer.sessionEnded(CastStatusCodes.SUCCESS)
+        cast.disconnect()
+        idle()
+        assertTrue(phone.playWhenReady)
+    }
+
+    @Test fun aBrokenSessionDoesNotStopAMoveToAnotherSpeaker() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.leave(Leaving.OTHER_SPEAKER)
+        layer.sessionEnded(CastStatusCodes.APPLICATION_NOT_RUNNING)
+        loseTheSpeaker()
+        layer.sessionEnded(CastStatusCodes.APPLICATION_NOT_RUNNING)
+        connect()
+        assertTrue(speaker.loads.last().play)
     }
 
     @Test fun aChoiceNobodyFollowedUpExpires() {

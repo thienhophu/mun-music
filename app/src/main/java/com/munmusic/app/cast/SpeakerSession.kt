@@ -178,7 +178,11 @@ internal class SpeakerSession(
         override fun onSessionStarted(session: CastSession, id: String) = connected(session)
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = connected(session)
         override fun onSessionEnding(session: CastSession) = ends(session)
-        override fun onSessionEnded(session: CastSession, error: Int) = ends(session)
+        override fun onSessionEnded(session: CastSession, error: Int) {
+            speaker.sessionEnded(error)
+            ends(session)
+        }
+
         override fun onSessionSuspended(session: CastSession, reason: Int) = disconnected()
         override fun onSessionStartFailed(session: CastSession, error: Int) {
             speaker.stays()
@@ -226,7 +230,10 @@ internal class SpeakerSession(
         speakers.connected.value = Speaker(id = "", name = name, device = device?.deviceId)
     }
 
-    /** Chạy trước khi Media3 đổi trình phát. Đổi loa trong bảng của Android chỉ thấy được qua loa đang được chọn. */
+    /**
+     * Chạy trước khi Media3 đổi trình phát. Đổi loa trong bảng của Android thì nhìn loa đang được chọn: thư viện Cast có gọi
+     * onTransferring cho việc đó, nhưng với mã không được công bố, và chỉ từ Android 13.
+     */
     private fun ends(session: CastSession) {
         val selected = MediaRouter.getInstance(context).selectedRoute.castDevice?.deviceId
         if (movesOn(session.castDevice?.deviceId, selected)) speaker.leave(Leaving.OTHER_SPEAKER)

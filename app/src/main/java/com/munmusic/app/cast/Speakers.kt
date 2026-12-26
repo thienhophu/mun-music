@@ -92,21 +92,20 @@ class Speakers internal constructor(
     private suspend fun cast(): CastContext? {
         ready.value?.let { return it }
         wasAsked = true
-        // Không thuộc về nơi gọi: đóng bảng chọn giữa chừng không làm hỏng lần nạp.
+        // Không thuộc về nơi gọi: đóng bảng chọn giữa chừng thì lần nạp vẫn chạy tiếp, và service vẫn biết kết quả.
         val current = loading ?: scope.async(Dispatchers.Main) {
             try {
-                load(context)
+                load(context).also { if (it != null) _ready.value = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("Speakers", "Google Cast is not available", e)
                 null
+            } finally {
+                loading = null
             }
         }.also { loading = it }
-        val cast = current.await()
-        if (loading === current) loading = null
-        if (cast != null) _ready.value = cast
-        return cast
+        return current.await()
     }
 
     /** Tìm loa trong lúc có người nghe flow này; thôi nghe là thôi tìm. */

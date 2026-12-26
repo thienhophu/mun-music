@@ -203,6 +203,14 @@ internal class SpeakerPlayer(
         if (leaving != Leaving.GIVE_UP) leave(Leaving.PHONE)
     }
 
+    /**
+     * Phiên đã kết thúc với mã [error]. Người nghe chọn thì mã luôn là 0; mã khác nghĩa là loa tự mất, và khi đó không được
+     * phát trên điện thoại dù hệ thống vừa chuyển về đó.
+     */
+    fun sessionEnded(error: Int) {
+        if (error != 0 && leaving == Leaving.PHONE) leaving = null
+    }
+
     /** Việc chuyển đi không thành. */
     fun stays() {
         leaving = null

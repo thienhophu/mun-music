@@ -23,6 +23,7 @@ import com.munmusic.app.playback.track
 import com.munmusic.app.playback.waitUntil
 import com.munmusic.app.ui.player.speakerNote
 import com.munmusic.app.ui.player.speakerRows
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -97,12 +98,42 @@ class SpeakersTest {
         assertEquals("one device found twice", 1, speakerRows(SpeakerList.Found(listOf(first, first.copy(id = "3"))), null).size)
     }
 
-    /** Trong bảng của Android cũng đổi được từ loa này sang loa khác; thư viện Cast không báo riêng việc đó. */
+    /** Trong bảng của Android cũng đổi được từ loa này sang loa khác; mã mà thư viện Cast báo cho việc đó không được công bố. */
     @Test fun choosingAnotherSpeakerIsSeenFromTheRoute() {
         assertTrue(movesOn(ended = "a", selected = "b"))
         assertFalse("the same speaker, gone", movesOn(ended = "a", selected = "a"))
         assertFalse("back to the phone, or WiFi lost", movesOn(ended = "a", selected = null))
         assertFalse(movesOn(ended = null, selected = "b"))
+    }
+
+    /** Mở bảng chọn rồi đóng ngay, trước khi thư viện Cast nạp xong. */
+    private fun openAndClose(speakers: Speakers) {
+        val sheet = scope.launch { speakers.list().toList(mutableListOf()) }
+        waitUntil("loading") { speakers.wasAsked }
+        sheet.cancel()
+        waitUntil("closed") { sheet.isCompleted }
+    }
+
+    @Test fun closingTheSheetEarlyStillTellsTheService() {
+        // Không dựng được bản thật khi không có Play services; ở đây chỉ cần một đối tượng để nhận ra.
+        val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        val cast = unsafe.javaClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, CastContext::class.java) as CastContext
+        val answer = CompletableDeferred<CastContext?>()
+        val speakers = Speakers(RuntimeEnvironment.getApplication(), scope) { answer.await() }
+        openAndClose(speakers)
+        answer.complete(cast)
+        waitUntil("the service is told") { speakers.ready.value === cast }
+    }
+
+    @Test fun aFailureAfterClosingTheSheetIsNotKept() {
+        var tries = 0
+        val first = CompletableDeferred<CastContext?>()
+        val speakers = Speakers(RuntimeEnvironment.getApplication(), scope) { if (++tries == 1) first.await() else null }
+        openAndClose(speakers)
+        first.complete(null)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        shown(speakers)
+        assertEquals(2, tries)
     }
 
     @Test fun openingTheSheetAgainTriesAgain() {

@@ -425,7 +425,8 @@ function skip(reason, path, file) {
 
 const target = path => '/api/upload?path=' + encodeURIComponent(path.toWellFormed ? path.toWellFormed() : path);
 const isSupported = name => name.includes('.') && SUPPORTED.has(name.split('.').pop().toLowerCase());
-const isHidden = name => /^(\..*|thumbs\.db|ehthumbs\.db|desktop\.ini|__macosx)$/i.test(name);
+// Một dấu chấm đầu là file ẩn; từ hai dấu trở lên là tên thật, ví dụ "...And Justice for All".
+const isHidden = name => /^(\.(?!\.).*|thumbs\.db|ehthumbs\.db|desktop\.ini|__macosx)$/i.test(name);
 
 /** Thêm một file vào hàng chờ. Trả 'added', 'repeated' hoặc 'skipped'. */
 function addFile(path, file) {
@@ -598,31 +599,38 @@ async function sendOne(item) {
     setState(item, 'done', answer.text && answer.text !== item.name ? `Saved as ${answer.text}` : '');
     return;
   }
-  if (answer.status === 401) return hold(item, 'session');
+  if (answer.status === 401) {
+    // Server từ chối trước khi lưu, dù trình duyệt có khi đã gửi hết file rồi mới đọc câu trả lời.
+    putBack(item);
+    return stopFor('session');
+  }
   if (answer.status) return setState(item, 'failed', answer.text || 'The phone couldn\'t save this file. Try again.');
 
-  // Không có câu trả lời: tìm lý do để báo đúng câu.
-  if (!answer.phone && !await canRead(item.file)) {
+  // Không có câu trả lời. Đã gửi hết byte thì có thể điện thoại đã lưu xong: để người dùng quyết định, đừng tự gửi lại.
+  const allSent = item.sent >= item.size;
+  if (allSent) {
+    setState(item, 'failed', 'The connection was lost. This file may already be on your phone.');
+  } else if (!answer.phone && !await canRead(item.file)) {
     return setState(item, 'failed', 'This computer can\'t read the file. It may have been moved or changed.');
   }
   const phone = answer.phone ?? await checkPhone();
-  if (phone !== 'ok') return hold(item, phone);
+  if (phone !== 'ok') {
+    if (!allSent) putBack(item);
+    return stopFor(phone);
+  }
   // File lớn bị từ chối thường chỉ hiện thành lỗi mạng; lý do hay gặp nhất là điện thoại hết chỗ.
-  setState(item, 'failed', 'The phone refused this file. Check that it has enough free space.');
+  if (!allSent) setState(item, 'failed', 'The phone refused this file. Check that it has enough free space.');
 }
 
-/**
- * Dừng cả hàng chờ. File dở về đầu hàng để gửi lại; nhưng nếu đã gửi hết byte thì có thể điện thoại đã lưu xong,
- * nên để người dùng quyết định, tránh tự tạo bản thứ hai.
- */
-function hold(item, phone) {
-  if (item.sent >= item.size) {
-    setState(item, 'failed', 'The connection was lost. This file may already be on your phone.');
-  } else {
-    item.sent = 0;
-    setState(item, 'waiting');
-    waiting.unshift(item);
-  }
+/** Trả file về đầu hàng chờ để gửi lại từ đầu. */
+function putBack(item) {
+  item.sent = 0;
+  setState(item, 'waiting');
+  waiting.unshift(item);
+}
+
+/** Dừng cả hàng chờ: cần PIN lại, hoặc chờ người dùng bấm Continue. */
+function stopFor(phone) {
   if (phone === 'session') {
     showLogin('This connection has ended. Enter the PIN again to go on. Your list is still here.');
   } else {
@@ -713,7 +721,9 @@ $('retry').addEventListener('click', () => {
 });
 
 window.addEventListener('beforeunload', event => {
-  if (count.sending || count.waiting || scanning) event.preventDefault();
+  if (!count.sending && !count.waiting && !scanning) return;
+  event.preventDefault();
+  event.returnValue = true; // trình duyệt cũ chỉ xem giá trị này
 });
 
 // ---------------------------------------------------------------- Hiển thị
@@ -882,8 +892,9 @@ window.addEventListener('resize', schedule);
 if (token) {
   showDrop();
   // Phiên cũ có thể đã hết: hỏi ngay, đừng đợi tới lúc gửi file.
+  const tested = token;
   checkPhone().then(phone => {
-    if (phone === 'session' && token) showLogin('This connection has ended. Enter the PIN again.');
+    if (phone === 'session' && token === tested) showLogin('This connection has ended. Enter the PIN again.');
   });
 } else {
   showLogin('');

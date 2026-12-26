@@ -6,7 +6,11 @@ import java.io.File
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.security.SecureRandom
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
@@ -16,6 +20,8 @@ import kotlin.time.TimeSource
  * Mọi file nằm trong `app/build`: nhạc nhận được ở `dev-uploads`, tạo file `dev-stop` để tắt, ghi một lệnh vào
  * `dev-command` để giả sự cố:
  * - `normal`, `slow` (ghi chậm), `hang` (ngừng ghi), `refuse` (lỗi lưu), `full` (hết chỗ): cách lưu file từ lúc đó;
+ * - `lose-reply`: file kế tiếp được lưu xong nhưng câu trả lời bị mất, `lose-replies`: mọi file cho tới khi `normal`; hai lệnh
+ *   này chỉ có tác dụng khi mở trang qua cổng "lossy";
  * - `off`: tắt server như bấm dừng trên điện thoại; `on`: bật lại với PIN và phiên cũ; `new-pin`: bật lại với PIN mới.
  *
  * `on` và `new-pin` đọc lại trang web, nên sửa trang xong không cần chạy lại Gradle.
@@ -27,6 +33,7 @@ class DevTransferServer {
     private val sink = DevSink(File(build, "dev-uploads"))
     private var auth = newAuth()
     private var server: TransferServer? = null
+    private val proxy = LossyProxy()
 
     @Test fun serveUntilStopped() {
         assumeTrue(System.getenv("MUN_DEV_SERVER") == "1")
@@ -36,12 +43,14 @@ class DevTransferServer {
         val started = TimeSource.Monotonic.markNow()
         try {
             open()
+            println("Lossy: http://127.0.0.1:${proxy.port}")
             while (!stopFile.exists() && started.elapsedNow() < 30.minutes) {
                 Thread.sleep(100)
                 readCommand()?.let(::run)
             }
         } finally {
             sink.mode = "normal"
+            proxy.close()
             server?.stop()
             stopFile.delete()
             println("Dev server stopped")
@@ -56,7 +65,12 @@ class DevTransferServer {
     private fun run(command: String) {
         println("Dev command: $command")
         when (command) {
-            "normal", "slow", "hang", "refuse", "full" -> sink.mode = command
+            "normal", "slow", "hang", "refuse", "full" -> {
+                sink.mode = command
+                proxy.repliesToLose = 0
+            }
+            "lose-reply" -> proxy.repliesToLose = 1
+            "lose-replies" -> proxy.repliesToLose = Int.MAX_VALUE
             "off" -> close()
             "on" -> { close(); open() }
             "new-pin" -> { close(); auth = newAuth(); open() }
@@ -70,7 +84,8 @@ class DevTransferServer {
         val page = File("src/main/assets/transfer/index.html").readBytes()
         val opened = TransferServer(sink, auth, page) { if (it !is TransferEvent.Progress) println(it) }
         server = opened
-        println("Dev server: http://127.0.0.1:${opened.start("127.0.0.1")}  PIN: ${auth.pin}")
+        proxy.target = opened.start("127.0.0.1")
+        println("Dev server: http://127.0.0.1:${proxy.target}  PIN: ${auth.pin}")
     }
 
     private fun close() {
@@ -93,9 +108,10 @@ class DevTransferServer {
                 .map { if (it == 0) path.fileName else "$stem ($it).${path.extension}" }
                 .map { File(folder, it) }
                 .first { it.createNewFile() }
+            println("Sink create: ${target.name}")
             return object : PendingTrack {
                 override val output = pausing(target.outputStream())
-                override fun commit(): String = target.name
+                override fun commit(): String = target.name.also { println("Sink commit: $it") }
                 override fun abort() {
                     target.delete()
                 }
@@ -109,5 +125,59 @@ class DevTransferServer {
                 out.write(bytes, offset, length)
             }
         }
+    }
+
+    /**
+     * Đứng giữa trình duyệt và server, chuyển nguyên từng byte. Khi được yêu cầu, bỏ câu trả lời 201 và ngắt kết nối
+     * đột ngột (RST), như lúc mất mạng ngay sau khi điện thoại lưu xong.
+     */
+    private class LossyProxy : AutoCloseable {
+        private val listener = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val port: Int = listener.localPort
+        @Volatile var target = 0
+        @Volatile var repliesToLose = 0
+
+        init {
+            thread(isDaemon = true) {
+                while (!listener.isClosed) runCatching { connect(listener.accept()) }
+            }
+        }
+
+        private fun connect(browser: Socket) {
+            val phone = try {
+                Socket("127.0.0.1", target)
+            } catch (_: IOException) {
+                return browser.close()
+            }
+            pump(browser, phone) { false }
+            pump(phone, browser, ::shouldLose)
+        }
+
+        private fun pump(from: Socket, to: Socket, lose: (String) -> Boolean) = thread(isDaemon = true) {
+            runCatching {
+                val block = ByteArray(64 * 1024)
+                while (true) {
+                    val count = from.getInputStream().read(block)
+                    if (count == -1) break
+                    if (lose(String(block, 0, minOf(count, 12), Charsets.ISO_8859_1))) {
+                        println("Reply lost")
+                        to.setSoLinger(true, 0)
+                        break
+                    }
+                    to.getOutputStream().write(block, 0, count)
+                }
+            }
+            runCatching { to.close() }
+            runCatching { from.close() }
+        }
+
+        @Synchronized
+        private fun shouldLose(start: String): Boolean {
+            if (repliesToLose == 0 || start != "HTTP/1.1 201") return false
+            repliesToLose--
+            return true
+        }
+
+        override fun close() = listener.close()
     }
 }

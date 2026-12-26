@@ -1,0 +1,32 @@
+---
+tags: [munmusic/muc-luc]
+---
+# Start here
+
+Sổ tay của **Mun Music**, app Android nghe nhạc offline, nhận nhạc qua WiFi và dùng được trên xe qua Android Auto.
+Mỗi bài kỹ thuật đi theo cùng một khung:
+
+> **Vấn đề** gặp trong project → **Giải pháp** đã dùng → **Giải thích** cho người mới → **Ghi nhớ**
+
+Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error lookup]].
+
+## Lộ trình đọc gợi ý
+
+1. **Thiết kế**
+   - [[1.1 First version design]]: app làm gì, không làm gì, vì sao
+   - [[1.2 Implementation plan]]: 11 task và cách kiểm tra từng task
+
+## Tra cứu nhanh
+- [[Glossary]]: giải nghĩa từ chuyên môn
+- [[Error lookup]]: lỗi đã gặp → cách sửa → bài liên quan
+
+## Tag dùng trong sổ
+| Tag | Ý nghĩa |
+|---|---|
+| #munmusic/muc-luc | trang mục lục và tra cứu |
+| #munmusic/thiet-ke | thiết kế và kế hoạch |
+| #munmusic/nen-tang | cài đặt, build, cấu trúc project |
+| #munmusic/thu-vien | quét nhạc, tìm kiếm, playlist |
+| #munmusic/phat-nhac | phát nền, equalizer, Android Auto |
+| #munmusic/wifi | gửi nhạc qua WiFi |
+| #munmusic/phat-hanh | kiểm tra và phát hành |

@@ -28,10 +28,15 @@ internal fun Timeline.playOrder(shuffle: Boolean): List<Int> = buildList(windowC
  * - Thêm bài không vị trí: phát cuối cùng.
  * - Nạp lại hàng chờ đã lưu: giữ thứ tự trộn cũ, xem [keepOrder].
  *
+ * [exo] giữ hàng chờ và thứ tự trộn; [player] là nơi nhận lệnh, có thể đang phát ra loa từ hàng chờ đó.
+ *
  * Nút bài sau và bài trước trên xe, tai nghe và thông báo luôn được nhận khi có hàng chờ, xem [seekToNext].
  */
 @UnstableApi
-class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Random.Default) : ForwardingPlayer(exo) {
+class QueuePlayer(private val player: Player, private val exo: ExoPlayer, private val random: Random = Random.Default) :
+    ForwardingPlayer(player) {
+    constructor(exo: ExoPlayer, random: Random = Random.Default) : this(exo, exo, random)
+
     private var kept: Pair<List<MediaItem>, List<Int>>? = null
 
     /** Nơi nghe đăng ký qua lớp này. */
@@ -46,10 +51,10 @@ class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Rando
     }
 
     override fun addListener(listener: Player.Listener) {
-        exo.removeListener(corrector)
+        player.removeListener(corrector)
         super.addListener(listener)
         listeners += listener
-        exo.addListener(corrector)
+        player.addListener(corrector)
     }
 
     override fun removeListener(listener: Player.Listener) {
@@ -130,7 +135,7 @@ class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Rando
 
     private inline fun insert(index: Int, count: Int, last: Boolean, change: () -> Unit) {
         if (!shuffleModeEnabled) return change()
-        val order = currentTimeline.playOrder(shuffle = true).mapTo(ArrayList()) { if (it >= index) it + count else it }
+        val order = exo.currentTimeline.playOrder(shuffle = true).mapTo(ArrayList()) { if (it >= index) it + count else it }
         order.addAll(if (last) order.size else order.indexOf(index - 1) + 1, (index until index + count).toList())
         change()
         setOrder(order)

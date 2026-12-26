@@ -12,8 +12,12 @@ fun shouldSkip(consecutiveErrors: Int, queueSize: Int): Boolean = consecutiveErr
 
 /** Gặp bài không phát được thì chuyển bài kế và báo qua [report]; hết bài để thử thì dừng. */
 @UnstableApi
-class BadTrackSkipper(private val player: Player, private val report: (title: String, skipped: Boolean) -> Unit) :
-    Player.Listener {
+class BadTrackSkipper(
+    private val player: Player,
+    /** Số lỗi liên tiếp tối đa, khi nó nhỏ hơn hàng chờ. */
+    private val limit: () -> Int = { Int.MAX_VALUE },
+    private val report: (title: String, skipped: Boolean) -> Unit,
+) : Player.Listener {
     private var errors = 0
 
     /** Gọi khi âm thanh thật sự ra loa, hoặc chip offload đã nhận. "Sẵn sàng" chưa đủ: file hỏng vẫn tới được đó. */
@@ -40,7 +44,7 @@ class BadTrackSkipper(private val player: Player, private val report: (title: St
         errors++
         val title = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
         val next = player.nextMediaItemIndex
-        val skip = next != C.INDEX_UNSET && shouldSkip(errors, player.mediaItemCount)
+        val skip = next != C.INDEX_UNSET && shouldSkip(errors, minOf(player.mediaItemCount, limit()))
         report(title, skip)
         if (skip) {
             player.seekToDefaultPosition(next)

@@ -186,16 +186,13 @@ internal fun modeButtons(context: Context, player: Player): List<CommandButton> 
     )
 }
 
-/**
- * App cũ nối kiểu cũ và không xin theo trang thì chỉ nhận bấy nhiêu mục: cả danh sách nằm trong một gói gửi giữa hai
- * tiến trình, Media3 cắt ở 256 KB. Android Auto thuộc loại này. Hàng chờ thì vẫn đủ mọi bài.
- */
-private const val MAX_UNPAGED = 500
-
 /** Mọi thứ controller gửi tới đều không tin được. Yêu cầu sai thì trả lỗi, không ném ra ngoài và không đổi hàng chờ. */
 @OptIn(UnstableApi::class)
-internal class SessionCallback(private val scope: CoroutineScope, private val car: CarLibrary) :
-    MediaLibrarySession.Callback {
+internal class SessionCallback(
+    private val scope: CoroutineScope,
+    private val car: CarLibrary,
+    private val sendError: (MediaSession, ControllerInfo, SessionError) -> Unit = MediaSession::sendError,
+) : MediaLibrarySession.Callback {
 
     /** Mỗi danh sách đang có người theo dõi một job, để báo khi nội dung đổi. */
     private val watches = ConcurrentHashMap<String, Job>()
@@ -269,7 +266,10 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
         pageSize: Int,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-        answer { car.children(parentId, page, browser.limit(pageSize))?.let { LibraryResult.ofItemList(it, params) } }
+        answer {
+            val rows = if (browser.wantsOneParcel(pageSize)) car.childrenInOneParcel(parentId) else car.children(parentId, page, pageSize)
+            rows?.let { LibraryResult.ofItemList(it, params) }
+        }
 
     override fun onSearch(
         session: MediaLibrarySession,
@@ -291,7 +291,10 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
         pageSize: Int,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-        answer { car.searchResults(query, page, browser.limit(pageSize))?.let { LibraryResult.ofItemList(it, params) } }
+        answer {
+            val rows = if (browser.wantsOneParcel(pageSize)) car.searchResultsInOneParcel(query) else car.searchResults(query, page, pageSize)
+            rows?.let { LibraryResult.ofItemList(it, params) }
+        }
 
     override fun onSubscribe(
         session: MediaLibrarySession,
@@ -332,7 +335,7 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
         mediaSession: MediaSession,
         controller: ControllerInfo,
         mediaItems: List<MediaItem>,
-    ): ListenableFuture<List<MediaItem>> = scope.future { resolve(mediaItems, C.INDEX_UNSET).items }
+    ): ListenableFuture<List<MediaItem>> = scope.future { resolve(mediaSession, controller, mediaItems, C.INDEX_UNSET).items }
 
     /** Một bài chọn trên xe, hoặc một câu nói, thì thành cả danh sách; hàng chờ do app gửi thì giữ nguyên. */
     override fun onSetMediaItems(
@@ -346,13 +349,13 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
         val query = only?.requestMetadata?.searchQuery
         val picked = when {
             only == null || only.mediaId.toLongOrNull() != null -> null
-            query != null -> car.queueForSearch(query) ?: refuse()
-            else -> car.queueFor(only.mediaId) ?: refuse()
+            query != null -> car.queueForSearch(query) ?: refuse(mediaSession, controller)
+            else -> car.queueFor(only.mediaId) ?: refuse(mediaSession, controller, only.mediaId)
         }
         if (picked != null) {
             MediaItemsWithStartPosition(picked.tracks.map { it.toMediaItem() }, picked.startIndex, startPositionMs)
         } else {
-            val queue = resolve(mediaItems, startIndex)
+            val queue = resolve(mediaSession, controller, mediaItems, startIndex)
             MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)
         }
     }
@@ -363,21 +366,41 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
         controller: ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-        val songs = car.queueForSearch("") ?: refuse()
-        // Không phải để phát thì chỉ là hỏi bài nào sẽ phát.
+        // Không phải để phát thì chỉ là hỏi bài nào sẽ phát, người dùng chưa bấm gì nên không báo lỗi.
+        val songs = car.queueForSearch("") ?: refuse(mediaSession, controller, explain = isForPlayback)
         val needed = if (isForPlayback) songs.tracks else songs.tracks.take(1)
         MediaItemsWithStartPosition(needed.map { it.toMediaItem() }, 0, C.TIME_UNSET)
     }
 
     /** Không còn bài nào hợp lệ thì báo lỗi, để hàng chờ đang phát được giữ nguyên. */
-    private suspend fun resolve(items: List<MediaItem>, startIndex: Int): ResolvedQueue {
-        val index = car.index() ?: refuse()
+    private suspend fun resolve(
+        session: MediaSession,
+        controller: ControllerInfo,
+        items: List<MediaItem>,
+        startIndex: Int,
+    ): ResolvedQueue {
+        val index = car.index() ?: refuse(session, controller)
         val queue = resolveQueue(items, startIndex, index::track)
-        if (queue.items.isEmpty() && items.isNotEmpty()) refuse()
+        if (queue.items.isEmpty() && items.isNotEmpty()) refuse(session, controller, items.first().mediaId)
         return queue
     }
 
-    private fun refuse(): Nothing = throw UnsupportedOperationException("Unknown media items")
+    /**
+     * Từ chối và nói lý do trên màn hình xe: Media3 bỏ qua lỗi của future trên đường nối kiểu cũ, người lái sẽ không
+     * thấy gì. Lỗi này không làm bài đang phát bị coi là hỏng. App này tự báo lỗi của mình. Log không ghi câu nói hay
+     * tên bài.
+     */
+    private suspend fun refuse(
+        session: MediaSession,
+        controller: ControllerInfo,
+        mediaId: String? = null,
+        explain: Boolean = true,
+    ): Nothing {
+        val reason = car.whyNothingPlays(mediaId)
+        Log.i("PlaybackService", "Refused a request: ${reason.message}")
+        if (explain && controller.uid != Process.myUid()) sendError(session, controller, reason)
+        throw UnsupportedOperationException(reason.message)
+    }
 
     /** null từ [block] nghĩa là id, câu tìm hay số trang không hợp lệ. */
     private fun <T : Any> answer(block: suspend () -> LibraryResult<T>?): ListenableFuture<LibraryResult<T>> =
@@ -392,8 +415,9 @@ internal class SessionCallback(private val scope: CoroutineScope, private val ca
             }
         }
 
-    private fun ControllerInfo.limit(pageSize: Int) =
-        if (controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION) minOf(pageSize, MAX_UNPAGED) else pageSize
+    /** Nối kiểu cũ và không xin theo trang, như Android Auto: cả danh sách đi trong một gói. */
+    private fun ControllerInfo.wantsOneParcel(pageSize: Int) =
+        controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION && pageSize == Int.MAX_VALUE
 
     private companion object {
         val NOT_FOR_OTHER_APPS = intArrayOf(

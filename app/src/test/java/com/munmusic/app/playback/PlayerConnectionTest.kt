@@ -120,6 +120,28 @@ class PlayerConnectionTest {
         assertTrue(state.isPlaying)
     }
 
+    /** Bấm vào danh sách mà mọi bài vừa rời thư viện: hàng chờ cũ không được tự chạy tiếp. */
+    @Test fun songsThatJustLeftTheLibraryAreReportedAndNothingElseStarts() {
+        val gone = tracks(7001L..7003L)
+        connection.play(gone, 1)
+        waitUntil("reported") { state.message == "Can't play \"Song 7002\"" }
+        connection.messageShown(state.message!!)
+        play(tracks(1L..3L))
+        connection.togglePlay()
+        waitUntil("paused") { !player.playWhenReady && !state.isPlaying }
+        for (request in listOf<() -> Unit>(
+            { connection.play(gone, 0) }, { connection.playNext(gone[0]) }, { connection.addToQueue(gone[0]) },
+        )) {
+            request()
+            waitUntil("reported") { state.message == "Can't play \"Song 7001\"" }
+            connection.messageShown(state.message!!)
+        }
+        val end = System.currentTimeMillis() + 300
+        waitUntil("time passed") { System.currentTimeMillis() > end }
+        assertFalse(player.playWhenReady)
+        assertEquals(listOf(1L, 2L, 3L), reallyPlays().map { it.second })
+    }
+
     @Test fun queueOfThousandsIsDeliveredWhole() {
         play(tracks(1L..6000L), 4321)
         assertEquals(4322L, state.current?.id)

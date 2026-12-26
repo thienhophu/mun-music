@@ -7,7 +7,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.munmusic.app.library.Track
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,7 +23,6 @@ import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -83,19 +84,28 @@ class ArtProviderTest {
 
     @Test fun aSlowCoverGivesUp() = refused(provider(waitMs = 50) { awaitCancellation() }, uri)
 
-    @Test fun onlyAFewCoversAreReadAtOnce() {
+    @Test fun aScreenOfCoversLoadsAndTheRestIsRefusedAtOnce() {
         val running = AtomicInteger()
         val most = AtomicInteger()
-        val done = CountDownLatch(20)
+        val open = CountDownLatch(1)
         val slow = provider {
             most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
-            Thread.sleep(20)
+            withContext(Dispatchers.IO) { open.await() }
             running.decrementAndGet()
             Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
         }
-        repeat(20) { thread { slow.openFile(uri, "r").close(); done.countDown() } }
-        assertTrue(done.await(10, TimeUnit.SECONDS))
-        assertTrue("${most.get()} at once", most.get() <= 4)
+        val served = AtomicInteger()
+        val screen = List(12) { thread { slow.openFile(uri, "r").close(); served.incrementAndGet() } }
+        val end = System.currentTimeMillis() + 500
+        while (System.currentTimeMillis() < end) Thread.sleep(10)
+        val started = System.currentTimeMillis()
+        repeat(5) { refused(slow, uri) }
+        assertTrue("refused at once", System.currentTimeMillis() - started < 1_000)
+        open.countDown()
+        screen.forEach { it.join(10_000) }
+        assertEquals(12, served.get())
+        assertEquals("read at once", 4, most.get())
+        slow.openFile(uri, "r").close()
     }
 
     @Test fun theProviderIsDeclaredReadableForOtherApps() {

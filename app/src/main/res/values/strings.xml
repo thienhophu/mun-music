@@ -94,6 +94,7 @@
     <!-- Trên màn hình xe. -->
     <string name="car_loading">Still reading your music. Try again in a moment.</string>
     <string name="car_no_access">Allow music access in Mun Music on your phone</string>
+    <string name="car_cut">Showing the first %1$d of %2$d</string>
     <string name="shuffle_on">Shuffle on</string>
     <string name="shuffle_off">Shuffle off</string>
     <string name="repeat_mode_off">Repeat off</string>

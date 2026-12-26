@@ -44,7 +44,7 @@ class CarLibraryTest {
     private val c = song(3, "C", folder = "")
     private val sonTung = song(4, "Lạc trôi", artist = "Sơn Tùng M-TP")
     private val index = MutableStateFlow(LibraryIndex(listOf(a, b, c, sonTung)))
-    private val collection = CollectionRepository(db, index)
+    private val collection = CollectionRepository(db, index, retryDelaysMs = List(20) { 200L })
     private val car = carLibrary()
 
     private fun carLibrary(waitMs: Long = 5_000, library: suspend () -> LibraryIndex = { index.value }) =
@@ -285,6 +285,24 @@ class CarLibraryTest {
         }
         assertEquals("nothing to watch", emptyList<Int>(), car.changesOf("rác").toList())
         assertEquals("the tabs never change", emptyList<Int>(), car.changesOf("root").toList())
+    }
+
+    @Test fun aMessageGoesAwayWithItsCause() {
+        shadowOf(context).denyPermissions(Manifest.permission.READ_MEDIA_AUDIO)
+        index.value = LibraryIndex(emptyList())
+        changes("songs") { next ->
+            shadowOf(context).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
+            index.value = LibraryIndex(emptyList())
+            assertEquals("allowed now, still no songs", 0, next())
+        }
+        fun rename(from: String, to: String) = db.openHelper.writableDatabase.execSQL("ALTER TABLE $from RENAME TO $to")
+        rename("favorites", "hidden")
+        changes("favorites") { next ->
+            assertMessage("Couldn't read your playlists", car.children("favorites"))
+            rename("hidden", "favorites")
+            assertEquals("readable again, still empty", 0, next())
+            assertEquals(emptyList<MediaItem>(), car.children("favorites"))
+        }
     }
 
     /** Màn hình xe đang hiện "Still reading": đọc xong thì phải báo để nó tải lại. */

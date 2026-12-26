@@ -3,6 +3,7 @@ package com.munmusic.app.playback
 import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -16,7 +17,7 @@ private const val DISPLAY_NAME = "displayName"
 /** Item mang đủ thông tin của bài, để hàng chờ vẫn hiện đúng khi bài đã biến khỏi thư viện. */
 @OptIn(UnstableApi::class)
 internal fun Track.toMediaItem(): MediaItem {
-    val mediaUri = Uri.parse(uri)
+    val mediaUri = uri.toUri()
     return MediaItem.Builder()
         .setMediaId(id.toString())
         .setUri(mediaUri)

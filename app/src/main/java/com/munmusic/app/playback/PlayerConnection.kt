@@ -12,6 +12,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.munmusic.app.R
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
 import kotlinx.coroutines.CoroutineScope
@@ -144,15 +145,36 @@ class PlayerConnection(
         }
     }
 
-    /** Thay cả hàng chờ và phát từ [startIndex]. */
-    fun play(tracks: List<Track>, startIndex: Int) = run {
-        it.setMediaItems(tracks.map(Track::toMediaItem), startIndex, 0)
-        it.prepare()
-        it.play()
+    private fun runWith(track: Track, action: (MediaController) -> Unit) {
+        if (!allGone(listOf(track))) run(action)
     }
 
+    /** Thay cả hàng chờ và phát từ [startIndex]. */
+    fun play(tracks: List<Track>, startIndex: Int) {
+        if (allGone(tracks, startIndex)) return
+        run {
+            it.setMediaItems(tracks.map(Track::toMediaItem), startIndex, 0)
+            it.prepare()
+            it.play()
+        }
+    }
+
+    /**
+     * Mọi bài vừa rời thư viện: báo không phát được và không gửi gì đi. Service sẽ từ chối các bài này, nhưng lệnh phát
+     * gửi kèm vẫn chạy và mở lại hàng chờ cũ.
+     */
+    private fun allGone(tracks: List<Track>, startIndex: Int = 0): Boolean {
+        val named = tracks.getOrNull(startIndex) ?: tracks.firstOrNull() ?: return false
+        val index = library.value
+        if (tracks.any { index.track(it.id) != null }) return false
+        showMessage(context.getString(R.string.track_failed, named.title))
+        return true
+    }
+
+    fun showMessage(text: String) = _state.update { it.copy(message = text) }
+
     /** Phát [track] ngay sau bài hiện tại; hàng chờ trống thì phát luôn. */
-    fun playNext(track: Track) = run {
+    fun playNext(track: Track) = runWith(track) {
         if (it.mediaItemCount == 0) {
             play(listOf(track), 0)
         } else {
@@ -161,7 +183,7 @@ class PlayerConnection(
     }
 
     /** Phát [track] sau cùng. Hàng chờ trống thì bài nằm sẵn đó, chưa phát. */
-    fun addToQueue(track: Track) = run {
+    fun addToQueue(track: Track) = runWith(track) {
         // Xóa hết hàng chờ lúc đang phát vẫn giữ ý định phát; không tắt thì bài vừa thêm tự phát.
         if (it.mediaItemCount == 0) it.pause()
         it.addMediaItem(track.toMediaItem())

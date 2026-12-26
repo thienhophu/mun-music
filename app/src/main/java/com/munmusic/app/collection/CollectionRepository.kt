@@ -6,6 +6,7 @@ import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
 import com.munmusic.app.library.vietnameseCollator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 
 /** Một thứ được đọc từ database, để giao diện biết cái nào đọc không được. */
@@ -35,8 +37,14 @@ data class PlaylistEntry(val rowId: Long, val track: Track)
  *
  * Đọc database lỗi thì flow không ném: nó ghi log, phát giá trị rỗng và đánh dấu trong [readFailures]. Nơi nào định
  * báo "chưa có gì" phải xem đánh dấu này trước. Không xóa hay tạo lại database.
+ *
+ * Nơi còn theo dõi thì flow tự đọc lại sau mỗi khoảng trong [retryDelaysMs] rồi thôi; đọc được thì đánh dấu mất.
  */
-class CollectionRepository(private val db: CollectionDb, private val library: StateFlow<LibraryIndex>) {
+class CollectionRepository(
+    private val db: CollectionDb,
+    private val library: StateFlow<LibraryIndex>,
+    private val retryDelaysMs: List<Long> = listOf(2_000, 10_000, 60_000),
+) {
     private val dao = db.dao()
 
     private val failures = MutableStateFlow(emptySet<Read>())
@@ -126,13 +134,16 @@ class CollectionRepository(private val db: CollectionDb, private val library: St
         visible(dao.rows(id), library.value).indexOfFirst { it.rowId == rowId }
 
     private fun <T> Flow<T>.guarded(read: Read, fallback: T): Flow<T> =
-        onEach { failures.update { it - read } }.catch { error ->
+        onEach { failures.update { it - read } }.retryWhen { error, attempt ->
             if (error !is Exception) throw error
             // Giữ nguyên nguyên nhân trong log: thiếu migration phải nhìn thấy được.
             Log.w("Collection", "Could not read $read", error)
             failures.update { it + read }
             emit(fallback)
-        }
+            val wait = retryDelaysMs.getOrNull(attempt.toInt())
+            if (wait != null) delay(wait)
+            wait != null
+        }.catch { error -> if (error !is Exception) throw error }
 
     private fun visible(rows: List<PlaylistTrackRow>, index: LibraryIndex): List<PlaylistEntry> =
         rows.mapNotNull { row -> index.trackByKey(row.trackKey)?.let { PlaylistEntry(row.id, it) } }

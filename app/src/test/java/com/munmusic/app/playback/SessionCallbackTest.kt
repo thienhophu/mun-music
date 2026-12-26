@@ -1,7 +1,11 @@
 package com.munmusic.app.playback
 
+import android.Manifest
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.os.Parcel
+import android.os.Parcelable
 import android.os.Process
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -32,12 +36,16 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.ExecutionException
 
 /** Session thật và MediaBrowser thật của Media3 nói chuyện với nhau; chỉ âm thanh là giả. */
 @UnstableApi
@@ -49,7 +57,11 @@ class SessionCallbackTest {
     private val db = Room.inMemoryDatabaseBuilder(context, CollectionDb::class.java).build()
     private val collection = CollectionRepository(db, library)
     private val player = QueuePlayer(testExoPlayer())
-    private val callback = SessionCallback(scope, testCarLibrary(library, db))
+    private val errors = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+    private val callback = SessionCallback(scope, testCarLibrary(library, db)) { session, controller, error ->
+        errors += controller.packageName to error.message
+        session.sendError(controller, error)
+    }
     private val session = MediaLibrarySession.Builder(context, player, callback).build()
     private val changed = mutableListOf<Pair<String, Int>>()
     private val searched = mutableListOf<Pair<String, Int>>()
@@ -156,8 +168,82 @@ class SessionCallbackTest {
         library.value = LibraryIndex(tracks(1L..3000L))
         val legacy = controller(stranger, trusted = true)
         val songs = callback.onGetChildren(session, legacy, "songs", 0, Int.MAX_VALUE, null).result()
-        assertEquals(500, songs.value!!.size)
+        val rows = songs.value!!
+        assertTrue("${rows.size} rows", rows.size in 200..500)
+        assertEquals("Showing the first ${rows.size - 1} of 3000", rows.last().mediaMetadata.title)
+        assertFalse(rows.last().mediaMetadata.isPlayable!!)
+        assertEquals(children("songs", 0, rows.size - 1).value, rows.dropLast(1))
+        val found = callback.onGetSearchResult(session, legacy, "", 0, Int.MAX_VALUE, null).result().value!!
+        assertTrue(found.last().mediaMetadata.title!!.startsWith("Showing the first"))
+        assertEquals("a page that was asked for is not touched", 50,
+            callback.onGetChildren(session, legacy, "songs", 59, 50, null).result().value!!.size)
         assertEquals(3000, children("songs", 0, 5000).value!!.size)
+    }
+
+    /** Đo đúng gói mà Media3 gửi cho Android Auto; Media3 âm thầm cắt phần vượt 256 KB, kể cả dòng báo đã cắt. */
+    @Test fun aCutListFitsInWhatMedia3Sends() {
+        val folder = "Music/" + "Những bản tình ca bất hủ của chúng ta/".repeat(3)
+        library.value = LibraryIndex(tracks(1L..3000L).map { it.copy(title = "Đừng làm trái tim anh đau ${it.id}", relativePath = folder) })
+        val legacy = controller(stranger, trusted = true)
+        for (id in listOf("songs", "folder/" + Uri.encode(folder))) {
+            val rows = callback.onGetChildren(session, legacy, id, 0, Int.MAX_VALUE, null).result().value!!
+            val parcel = Parcel.obtain()
+            rows.forEach { parcel.writeParcelable(toLegacyRow(it), 0) }
+            assertTrue("$id: ${rows.size} rows, ${parcel.dataSize()} bytes", parcel.dataSize() in 100_000 until 256 * 1024)
+            parcel.recycle()
+        }
+    }
+
+    private fun toLegacyRow(item: MediaItem): Parcelable =
+        Class.forName("androidx.media3.session.LegacyConversions")
+            .getDeclaredMethod("convertToBrowserItem", MediaItem::class.java, Bitmap::class.java)
+            .apply { isAccessible = true }.invoke(null, item, null) as Parcelable
+
+    private fun ask(item: MediaItem, by: MediaSession.ControllerInfo = controller(stranger, trusted = true)) {
+        val answer = callback.onSetMediaItems(session, by, listOf(item), C.INDEX_UNSET, C.TIME_UNSET)
+        waitUntil("an answer") { answer.isDone }
+        assertThrows(ExecutionException::class.java) { answer.get() }
+    }
+
+    @Test fun aRefusedRequestIsExplainedInTheCarAndMusicGoesOn() {
+        pick(track(3).toMediaItem())
+        waitUntil("playing") { player.isPlaying }
+        ask(search("secret song name"))
+        ask(MediaItem.Builder().setMediaId("songs/track/99").build())
+        assertEquals(List(2) { "com.example.other" to "No songs found" }, errors.toList())
+        settle()
+        assertTrue(player.isPlaying)
+        assertNull(player.playerError)
+        assertEquals(listOf(3L), queue())
+        val logged = ShadowLog.getLogs().filter { "PlaybackService" == it.tag }
+        assertTrue(logged.isNotEmpty())
+        assertTrue(logged.none { "secret" in it.msg || "secret" in it.throwable?.toString().orEmpty() })
+    }
+
+    @Test fun withoutPermissionTheCarSaysSo() {
+        library.value = LibraryIndex(emptyList())
+        ask(search(""))
+        val resumed = callback.onPlaybackResumption(session, controller(stranger, true), isForPlayback = true)
+        waitUntil("an answer") { resumed.isDone }
+        assertEquals(List(2) { "Allow music access in Mun Music on your phone" }, errors.map { it.second })
+        shadowOf(context).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
+        ask(search(""))
+        assertEquals("No songs found", errors.last().second)
+    }
+
+    @Test fun unreadablePlaylistsAreExplained() {
+        db.openHelper.writableDatabase.execSQL("DROP TABLE favorites")
+        ask(MediaItem.Builder().setMediaId("favorites/track/1").build())
+        assertEquals("Couldn't read your playlists and favorites", errors.single().second)
+    }
+
+    /** App tự báo lỗi của mình; và hỏi trước xem sẽ phát gì thì không phải người dùng bấm. */
+    @Test fun onlyRequestsFromOutsideAreExplained() {
+        ask(search("nothing like this"), controller(Process.myUid(), trusted = true))
+        library.value = LibraryIndex(emptyList())
+        val hint = callback.onPlaybackResumption(session, controller(stranger, true), isForPlayback = false)
+        waitUntil("an answer") { hint.isDone }
+        assertEquals(emptyList<Any>(), errors.toList())
     }
 
     @Test fun badRequestsAreErrorsAndKeepTheQueue() {

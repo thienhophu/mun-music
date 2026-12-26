@@ -5,18 +5,19 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.munmusic.app.ui.coverImageLoader
+import kotlinx.coroutines.CompletableDeferred
 
 class MunMusicApp : Application(), SingletonImageLoader.Factory {
-    @Volatile
     lateinit var container: AppContainer
         private set
 
-    /** Android mở ContentProvider trước khi [onCreate] chạy xong: lúc đó là null. */
-    val containerOrNull: AppContainer? get() = if (::container.isInitialized) container else null
+    /** Cho ContentProvider: Android mở nó trước khi [onCreate] chạy xong, lúc đó chưa có [container]. */
+    internal val ready = CompletableDeferred<AppContainer>()
 
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        ready.complete(container)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = coverImageLoader(this)

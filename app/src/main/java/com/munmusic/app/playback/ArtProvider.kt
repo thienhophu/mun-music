@@ -18,11 +18,18 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.atomic.AtomicInteger
 
 const val ART_AUTHORITY = "com.munmusic.app.art"
 
 /** Cạnh lớn nhất của ảnh bìa gửi ra ngoài app. */
 private const val MAX_ART_PX = 512
+
+/**
+ * Số ảnh được hỏi cùng lúc, tính cả đang chờ. Android dành khoảng 15 luồng để nhận lệnh từ app khác; phải còn chỗ cho
+ * việc điều khiển nhạc. Xe và thông báo tải mỗi lúc vài ảnh.
+ */
+private const val MAX_CALLERS = 12
 private const val JPEG_QUALITY = 85
 private const val JPEG = "image/jpeg"
 
@@ -52,6 +59,8 @@ class ArtProvider internal constructor(
     /** Giới hạn số ảnh nằm trong bộ nhớ cùng lúc, dù nhiều app cùng hỏi. */
     private val slots = Semaphore(4)
 
+    private val callers = AtomicInteger()
+
     override fun onCreate() = true
 
     override fun getType(uri: Uri): String? = if (trackId(uri) == null) null else JPEG
@@ -60,17 +69,23 @@ class ArtProvider internal constructor(
         val id = trackId(uri)
         if (mode != "r" || id == null) throw FileNotFoundException("No cover here")
         val cover = try {
+            // Từ chối ngay, không xếp hàng: người chờ nào cũng giữ một luồng nhận lệnh của cả app.
+            if (callers.incrementAndGet() > MAX_CALLERS) throw FileNotFoundException("Too many covers at once")
             runBlocking { withTimeoutOrNull(waitMs) { slots.withPermit { find(id)?.let { load(it) }?.let(::toFile) } } }
+        } catch (e: FileNotFoundException) {
+            throw e
         } catch (e: Exception) {
             Log.w("ArtProvider", "Could not read a cover", e)
             null
+        } finally {
+            callers.decrementAndGet()
         }
         return cover ?: throw FileNotFoundException("No cover here")
     }
 
     private suspend fun find(id: Long): Track? {
         findTrack?.let { return it(id) }
-        return (context?.applicationContext as? MunMusicApp)?.containerOrNull?.library?.awaitLoaded()?.track(id)
+        return (context?.applicationContext as? MunMusicApp)?.ready?.await()?.library?.awaitLoaded()?.track(id)
     }
 
     private suspend fun load(track: Track): Bitmap? {

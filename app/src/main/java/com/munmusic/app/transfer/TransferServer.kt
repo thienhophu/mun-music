@@ -31,15 +31,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.OutputStream
 import java.net.BindException
+import java.net.InetAddress
+import java.net.ServerSocket
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val SESSION_HEADER = "X-Session"
+private const val PAGE_HEADER = "X-Mun-Music"
 private const val SPARE_BYTES = 50L * 1024 * 1024
 private const val BLOCK_BYTES = 64 * 1024
 private const val MAX_PIN_BYTES = 16
 private const val PROGRESS_INTERVAL_MS = 200L
 private const val STOP_TIMEOUT_MS = 5_000L
+private const val SAVE_FAILED = "The phone couldn't save this file. Try again."
 
 private val SECURITY_HEADERS = mapOf(
     "X-Content-Type-Options" to "nosniff",
@@ -103,7 +107,7 @@ class TransferServer internal constructor(
     /**
      * Mở cổng đầu tiên còn trống trong [ports] và trả về cổng đó. Chặn luồng gọi, nên không gọi từ luồng giao diện.
      *
-     * @throws IOException nếu không cổng nào mở được.
+     * @throws IOException nếu máy không có địa chỉ [host] hoặc không cổng nào còn trống.
      */
     @Synchronized
     fun start(host: String, ports: IntRange = 8080..8089): Int {
@@ -118,6 +122,10 @@ class TransferServer internal constructor(
             } catch (e: Exception) {
                 candidate.stop(0, STOP_TIMEOUT_MS)
                 if (e !is BindException) throw e
+                // Sai địa chỉ thì cổng nào cũng hỏng, thử tiếp vô ích.
+                if (!hasAddress(host)) {
+                    throw IOException("The phone doesn't have the address $host right now. Check the WiFi.", e)
+                }
                 lastFailure = e
                 continue
             }
@@ -125,6 +133,14 @@ class TransferServer internal constructor(
             return runBlocking { candidate.engine.resolvedConnectors().first().port }
         }
         throw IOException("No free port from ${ports.first} to ${ports.last}.", lastFailure)
+    }
+
+    /** Cổng 0 là cổng trống bất kỳ, nên chỉ hỏng khi máy không có địa chỉ này. */
+    private fun hasAddress(host: String) = try {
+        ServerSocket(0, 1, InetAddress.getByName(host)).close()
+        true
+    } catch (_: BindException) {
+        false
     }
 
     /**
@@ -177,6 +193,11 @@ class TransferServer internal constructor(
     }
 
     private suspend fun login(call: ApplicationCall): Reply {
+        // Trang web lạ gửi được POST tới đây nhưng không kèm được header riêng khi không có CORS. Từ chối trước khi tính
+        // là một lần thử, để trang đó không khóa được PIN.
+        if (call.request.headers[PAGE_HEADER] != "1") {
+            return Reply(HttpStatusCode.Forbidden, "Reload this page and enter the PIN again.")
+        }
         val attempt = withTimeoutOrNull(limits.loginTimeout) { readPin(call.receiveChannel()) }
             ?: return Reply(HttpStatusCode.RequestTimeout, "The connection stalled. Try again.")
         return when (val result = auth.login(attempt)) {
@@ -213,17 +234,25 @@ class TransferServer internal constructor(
         val path = requestedPath(call)
             ?: return Reply(HttpStatusCode.UnsupportedMediaType, "Only MP3, M4A, AAC, FLAC, WAV, OGG and OPUS files can be sent.")
         val upload = Upload(total)
+        val name = path.fileName
+        // Kết quả thật của file, chỉ báo một lần ở cuối.
+        var outcome: TransferEvent? = null
         return try {
             admit(upload)
-            Reply(HttpStatusCode.Created, receive(call, path, upload))
+            Reply(HttpStatusCode.Created, receive(call, path, upload) { outcome = it })
         } catch (e: UploadFailed) {
-            if (e.status != HttpStatusCode.ServiceUnavailable) emit(TransferEvent.Failed(path.fileName, e.message))
+            // Hết lượt gửi cùng lúc: file chưa bắt đầu, trang web sẽ gửi lại.
+            outcome = if (e.status == HttpStatusCode.ServiceUnavailable) null else TransferEvent.Failed(name, e.message)
             Reply(e.status, e.message)
         } catch (e: CancellationException) {
-            emit(TransferEvent.Failed(path.fileName, "Receiving was turned off."))
+            outcome = outcome ?: TransferEvent.Failed(name, "Receiving was turned off.")
+            throw e
+        } catch (e: Throwable) {
+            outcome = outcome ?: TransferEvent.Failed(name, SAVE_FAILED)
             throw e
         } finally {
             synchronized(active) { active -= upload }
+            outcome?.let(::emit)
         }
     }
 
@@ -248,7 +277,16 @@ class TransferServer internal constructor(
         active += upload
     }
 
-    private suspend fun receive(call: ApplicationCall, path: UploadPath, upload: Upload): String =
+    /**
+     * Lưu file và trả tên cuối cùng. [onOutcome] nhận kết quả ngay khi biết, vì nếu server bị dừng trong lúc commit
+     * thì [withContext] ném [CancellationException] thay cho kết quả, dù file đã lưu xong hay đã lỗi.
+     */
+    private suspend fun receive(
+        call: ApplicationCall,
+        path: UploadPath,
+        upload: Upload,
+        onOutcome: (TransferEvent) -> Unit,
+    ): String =
         withContext(Dispatchers.IO) {
             val body = call.receiveChannel()
             val track = saving { sink.create(path) }
@@ -260,8 +298,11 @@ class TransferServer internal constructor(
                     track.commit()
                 }
                 saved = true
-                emit(TransferEvent.Done(path.fileName))
+                onOutcome(TransferEvent.Done(path.fileName))
                 name
+            } catch (e: UploadFailed) {
+                onOutcome(TransferEvent.Failed(path.fileName, e.message))
+                throw e
             } finally {
                 if (!saved) {
                     runCatching { track.output.close() }
@@ -307,7 +348,7 @@ class TransferServer internal constructor(
     private inline fun <T> saving(block: () -> T): T = try {
         block()
     } catch (e: Exception) {
-        throw UploadFailed(HttpStatusCode.InternalServerError, "The phone couldn't save this file. Try again.", e)
+        throw UploadFailed(HttpStatusCode.InternalServerError, SAVE_FAILED, e)
     }
 
     private fun emit(event: TransferEvent) {

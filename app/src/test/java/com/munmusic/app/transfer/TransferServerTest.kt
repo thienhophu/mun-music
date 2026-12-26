@@ -4,7 +4,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -57,19 +56,26 @@ class TransferServerTest {
         @Volatile var free = Long.MAX_VALUE
         @Volatile var createFails = false
         @Volatile var commitFails = false
+        @Volatile var beforeCommit: () -> Unit = {}
         @Volatile var wrap: (OutputStream) -> OutputStream = { it }
         override fun freeBytes() = free
         override fun create(path: UploadPath): PendingTrack {
             if (createFails) throw IOException("secret detail")
             val file = File(path.folders.fold(root, ::File).apply { mkdirs() }, path.fileName)
-            return FakeTrack(file, wrap(file.outputStream()), commitFails).also { created += it }
+            return FakeTrack(file, wrap(file.outputStream()), beforeCommit, commitFails).also { created += it }
         }
     }
 
-    private class FakeTrack(val file: File, override val output: OutputStream, private val commitFails: Boolean) : PendingTrack {
+    private class FakeTrack(
+        val file: File,
+        override val output: OutputStream,
+        private val beforeCommit: () -> Unit,
+        private val commitFails: Boolean,
+    ) : PendingTrack {
         val commits = AtomicInteger()
         val aborts = AtomicInteger()
         override fun commit(): String {
+            beforeCommit()
             if (commitFails) throw IOException("secret detail")
             commits.incrementAndGet()
             return file.name
@@ -100,10 +106,11 @@ class TransferServerTest {
         override fun toString() = "$status $text"
     }
 
-    private fun request(method: String, target: String, body: ByteArray? = null, token: String? = null): Answer {
+    private fun request(method: String, target: String, body: ByteArray? = null, token: String? = null, marker: String? = null): Answer {
         val connection = URI("http://127.0.0.1:$port$target").toURL().openConnection() as HttpURLConnection
         connection.requestMethod = method
         token?.let { connection.setRequestProperty("X-Session", it) }
+        marker?.let { connection.setRequestProperty("X-Mun-Music", it) }
         if (body != null) {
             connection.doOutput = true
             connection.outputStream.use { it.write(body) }
@@ -114,7 +121,9 @@ class TransferServerTest {
         return Answer(status, stream?.readBytes() ?: ByteArray(0), headers)
     }
 
-    private fun login() = request("POST", "/api/login", auth.pin.toByteArray()).text
+    private fun tryPin(pin: ByteArray, marker: String? = "1") = request("POST", "/api/login", pin, marker = marker)
+
+    private fun login() = tryPin(auth.pin.toByteArray()).text
 
     private fun target(path: String) = "/api/upload?path=" + URLEncoder.encode(path, "UTF-8").replace("+", "%20")
 
@@ -188,7 +197,7 @@ class TransferServerTest {
         start()
         val answers = listOf(
             request("GET", "/"), request("GET", "/nope"), upload("a.mp3"), upload("a.mp3", token = null),
-            request("POST", "/api/login", wrongPin.toByteArray()),
+            tryPin(wrongPin.toByteArray()),
         )
         assertEquals(listOf(200, 404, 201, 401, 401), answers.map { it.status })
         for (answer in answers) {
@@ -218,30 +227,42 @@ class TransferServerTest {
 
     @Test fun loginGivesATokenOnlyForTheRightPin() {
         start()
-        val wrong = request("POST", "/api/login", wrongPin.toByteArray())
+        val wrong = tryPin(wrongPin.toByteArray())
         assertEquals("401 Wrong PIN.", wrong.toString())
-        val right = request("POST", "/api/login", "${auth.pin}\n".toByteArray())
+        val right = tryPin("${auth.pin}\n".toByteArray())
         assertEquals(200, right.status)
         assertTrue(auth.isValid(right.text))
     }
 
     @Test fun loginLocksAfterFiveWrongPins() {
         start()
-        val statuses = List(5) { request("POST", "/api/login", wrongPin.toByteArray()).status }
+        val statuses = List(5) { tryPin(wrongPin.toByteArray()).status }
         assertEquals(listOf(401, 401, 401, 401, 429), statuses)
-        assertEquals("429 Too many wrong PINs. Try again in 60 seconds.", request("POST", "/api/login", auth.pin.toByteArray()).toString())
+        assertEquals("429 Too many wrong PINs. Try again in 60 seconds.", tryPin(auth.pin.toByteArray()).toString())
+    }
+
+    @Test fun aLoginFromAnotherSiteIsNotAnAttempt() {
+        start()
+        // Trang web lạ chỉ gửi được yêu cầu không có header riêng; năm lần như vậy không được khóa PIN.
+        for (marker in listOf(null, "", "0", "true", "11")) {
+            assertEquals("403 Reload this page and enter the PIN again.", tryPin(wrongPin.toByteArray(), marker).toString())
+        }
+        assertEquals(403, tryPin(auth.pin.toByteArray(), marker = null).status)
+        // Vẫn còn đủ năm lần thử.
+        assertEquals(List(4) { 401 }, List(4) { tryPin(wrongPin.toByteArray()).status })
+        assertEquals(200, tryPin(auth.pin.toByteArray()).status)
     }
 
     @Test fun aHugeLoginBodyIsJustAWrongPin() {
         start()
         val body = auth.pin.toByteArray() + ByteArray(3_000_000) { ' '.code.toByte() }
-        assertEquals("401 Wrong PIN.", request("POST", "/api/login", body).toString())
+        assertEquals("401 Wrong PIN.", tryPin(body).toString())
     }
 
     @Test fun aLoginThatNeverFinishesIsDropped() {
         start(TransferLimits(loginTimeout = 100.milliseconds, drainTime = 100.milliseconds))
         RawClient().use {
-            it.headers("POST /api/login", "Content-Length: 1000000").send("12".toByteArray())
+            it.headers("POST /api/login", "X-Mun-Music: 1", "Content-Length: 1000000").send("12".toByteArray())
             assertEquals(408, it.answer()!!.status)
             it.assertCutOffWhileSending()
         }
@@ -553,7 +574,7 @@ class TransferServerTest {
                 server.start("127.0.0.1", busy.localPort..busy.localPort)
                 fail("Started on a busy port")
             } catch (e: IOException) {
-                assertNotNull(e.message)
+                assertEquals("No free port from ${busy.localPort} to ${busy.localPort}.", e.message)
             }
             // Lần hỏng không để lại gì cản lần sau.
             this.server = server
@@ -603,6 +624,54 @@ class TransferServerTest {
             stopping.join()
         }
         sink.created.single().assertAborted()
+    }
+
+    /** Gọi stop() đúng lúc commit đang chạy, rồi mới cho commit làm tiếp. */
+    private fun stopDuringCommit() {
+        val committing = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        sink.beforeCommit = {
+            committing.countDown()
+            release.await(20, TimeUnit.SECONDS)
+        }
+        val server = start()
+        RawClient().use {
+            it.put("a.mp3", 100, login()).send(ByteArray(100))
+            assertTrue(committing.await(20, TimeUnit.SECONDS))
+            val stopping = Thread { server.stop() }.apply { start() }
+            eventually("server is stopping") { runCatching { Socket("127.0.0.1", port).close() }.isFailure }
+            // Cổng đóng ngay trước khi các yêu cầu bị hủy; chờ để stop() chắc chắn đang đợi commit.
+            eventually("stop is waiting") { stopping.state == Thread.State.TIMED_WAITING }
+            Thread.sleep(50)
+            release.countDown()
+            stopping.join()
+        }
+    }
+
+    private fun finalEvents() = events.filter { it !is TransferEvent.Progress }
+
+    @Test fun aFileSavedWhileStoppingIsOnlyDone() {
+        stopDuringCommit()
+        sink.created.single().assertCommitted()
+        assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    @Test fun aFailedCommitWhileStoppingIsOnlyFailed() {
+        sink.commitFails = true
+        stopDuringCommit()
+        sink.created.single().assertAborted()
+        assertEquals(listOf(TransferEvent.Failed("a.mp3", "The phone couldn't save this file. Try again.")), finalEvents())
+    }
+
+    @Test fun saysSoWhenTheAddressIsNotOnThisDevice() {
+        val server = TransferServer(sink, auth, page) { }
+        try {
+            // 192.0.2.0/24 chỉ dùng trong tài liệu, không máy nào có.
+            server.start("192.0.2.1")
+            fail("Started on a foreign address")
+        } catch (e: IOException) {
+            assertEquals("The phone doesn't have the address 192.0.2.1 right now. Check the WiFi.", e.message)
+        }
     }
 
     @Test fun startingTwiceIsAMistake() {

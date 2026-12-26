@@ -9,15 +9,20 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /** Server thật, sink thật và trang thật, trên 127.0.0.1 của điện thoại, với PIN do chính test tạo. */
@@ -38,9 +43,9 @@ class TransferOnDeviceTest {
     private fun newAuth() = PinAuth(SystemClock::elapsedRealtime, SecureRandom())
 
     /** Mỗi lần bật là một server mới với PIN mới, như trong app. */
-    private fun start() {
+    private fun start(sink: TrackSink = music.sink) {
         auth = newAuth()
-        server = TransferServer(music.sink, auth, page, ids) { events += it }.also { port = it.start("127.0.0.1") }
+        server = TransferServer(sink, auth, page, ids) { events += it }.also { port = it.start("127.0.0.1") }
     }
 
     @After fun stopServer() {
@@ -158,7 +163,7 @@ class TransferOnDeviceTest {
             taken
         }
         val speed = "Loopback upload: %.0f MB/s".format(blocks * 65_536 / 1e6 / seconds)
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("speed", speed) })
+        report(speed)
     }
 
     @Test fun aResentFileIsSavedOnceEvenAfterTurningOffAndOn() {
@@ -207,5 +212,95 @@ class TransferOnDeviceTest {
         }
         eventually("cleaned up") { music.everything().isEmpty() }
         Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, token)) }
+    }
+
+    private fun report(speed: String) =
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("speed", speed) })
+
+    private fun argument(name: String): String? = InstrumentationRegistry.getArguments().getString(name)
+
+    private fun report(what: String, bytes: Long, nanos: Long) =
+        report("%s: %.0f MB, %.1f MB/s".format(what, bytes / 1e6, bytes * 1e3 / nanos))
+
+    /** Nhận rồi bỏ đi, để đo riêng server mà không tính bộ nhớ. */
+    private object Discard : TrackSink {
+        override fun freeBytes() = Long.MAX_VALUE
+        override fun create(path: UploadPath) = object : PendingTrack {
+            override val output = object : OutputStream() {
+                override fun write(b: Int) = Unit
+                override fun write(b: ByteArray, off: Int, len: Int) = Unit
+            }
+            override fun commit() = path.fileName
+            override fun abort() = Unit
+        }
+    }
+
+    /**
+     * Đo tốc độ, chỉ chạy khi có `-e savedMb <số> -e discardedMb <số>`: vào MediaStore, vào [Discard], và một
+     * ServerSocket thuần làm mốc so sánh. Cả hai phía cùng ở trên điện thoại, nên đây không phải tốc độ WiFi.
+     */
+    @Test fun serverSpeedOnLoopback() {
+        val saved = argument("savedMb")?.toLong()?.times(1_000_000)
+        val discarded = argument("discardedMb")?.toLong()?.times(1_000_000)
+        assumeTrue(saved != null && discarded != null)
+        val block = Random(3).nextBytes(65_536)
+        fun Client.sendBlocks(size: Long) {
+            for (n in 0 until size / block.size) send(block)
+        }
+        fun upload(what: String, sink: TrackSink, size: Long) {
+            start(sink)
+            Client().use {
+                val token = it.login()
+                val begin = System.nanoTime()
+                it.put("big.flac", size, token)
+                it.sendBlocks(size)
+                assertEquals(201, it.answer().first)
+                report(what, size, System.nanoTime() - begin)
+            }
+            server!!.stop()
+            music.everything().forEach { music.resolver.delete(it.uri, null, null) }
+        }
+        repeat(3) {
+            upload("a) MediaStore", music.sink, saved!! / block.size * block.size)
+            upload("b) server, discarded", Discard, discarded!! / block.size * block.size)
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { plain ->
+                port = plain.localPort
+                val size = discarded / block.size * block.size
+                val sender = thread { Client().use { it.sendBlocks(size); it.socket.shutdownOutput(); it.socket.getInputStream().read() } }
+                val (received, nanos) = plain.receiveAll()
+                sender.join()
+                assertEquals(size, received)
+                report("c) plain socket, discarded", received, nanos)
+            }
+        }
+    }
+
+    /**
+     * Mức trần của mạng, chỉ chạy khi có `-e wifiAddress <địa chỉ của điện thoại>`: máy tính nối vào cổng 8099, gửi dữ
+     * liệu tùy ý rồi đóng phía gửi. Không có gì được lưu.
+     */
+    @Test fun plainSocketOverWifi() {
+        val address = argument("wifiAddress")
+        assumeTrue(address != null)
+        repeat(3) {
+            ServerSocket(8099, 1, InetAddress.getByName(address)).use { plain ->
+                plain.soTimeout = 60_000
+                val (received, nanos) = plain.receiveAll()
+                report("plain socket over WiFi", received, nanos)
+            }
+        }
+    }
+
+    private fun ServerSocket.receiveAll(): Pair<Long, Long> = accept().use { socket ->
+        val input = socket.getInputStream()
+        val buffer = ByteArray(65_536)
+        var received = 0L
+        val begin = System.nanoTime()
+        while (true) {
+            val count = input.read(buffer)
+            if (count == -1) break
+            received += count
+        }
+        received to System.nanoTime() - begin
     }
 }

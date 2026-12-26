@@ -63,9 +63,10 @@
     <string name="devices_searching">Looking for speakers…</string>
     <string name="devices_none">No Google speakers found. They must be on the same WiFi as this phone.</string>
     <string name="devices_no_wifi">Connect to WiFi to find Google speakers.</string>
-    <string name="devices_no_play_services">Google speakers need Google Play services, which this phone doesn\'t have.</string>
+    <string name="devices_no_play_services">Google speakers need Google Play services, which can\'t be used right now.</string>
     <string name="devices_warning">Only use speakers on WiFi you trust. Music is not encrypted on its way there.</string>
     <string name="speaker_unnamed">Speaker</string>
+    <string name="speaker_taken">Another app is using the speaker</string>
     <string name="speaker_lost">Disconnected from the speaker</string>
     <string name="speaker_connect_failed">Couldn\'t connect to the speaker</string>
     <string name="speaker_no_wifi">WiFi connection lost. Playback on the speaker stopped.</string>

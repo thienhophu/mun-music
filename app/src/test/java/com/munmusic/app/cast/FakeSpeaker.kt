@@ -22,6 +22,7 @@ internal class Load(val items: List<MediaItem>, val positionMs: Long, val play: 
 internal class FakeSpeaker : SimpleBasePlayer(Looper.getMainLooper()) {
     val loads = mutableListOf<Load>()
     val songs get() = items.map(::songId)
+    fun address(slot: Int) = items.ifEmpty { loads.last().items }[slot].localConfiguration!!.uri.toString()
     var stops = 0
     private var items = emptyList<MediaItem>()
     private var index = 0
@@ -44,6 +45,17 @@ internal class FakeSpeaker : SimpleBasePlayer(Looper.getMainLooper()) {
         this.playing = playing
         invalidateState()
     }
+
+    /** App khác gửi nhạc của nó vào đúng trình phát mà ta đang dùng trên loa. */
+    fun takenBy(address: String) {
+        items = listOf(MediaItem.Builder().setMediaId(address.substringAfterLast('/')).setUri(address).build())
+        index = 0
+        position = 0
+        report(Player.STATE_READY, playing = true)
+    }
+
+    /** Lúc đang tải thêm, Media3 coi loa là đang phát, kể cả khi nó đang tạm dừng: playWhenReady = "không phải PAUSED". */
+    fun buffers() = report(Player.STATE_BUFFERING, playing = true)
 
     fun playsTo(ms: Long) {
         position = ms
@@ -103,9 +115,13 @@ internal fun songId(item: MediaItem): Long = item.localConfiguration!!.uri.pathS
 
 /** Đổi giữa điện thoại và loa đúng như `CastPlayerImpl` của Media3 1.11.2, nhưng loa là giả. */
 @UnstableApi
-internal class FakeCast(private val phone: Player, private val transfer: CastPlayer.TransferCallback) :
-    ForwardingSimpleBasePlayer(phone) {
-    val speaker = FakeSpeaker()
+internal class FakeCast(
+    private val phone: Player,
+    private val transfer: CastPlayer.TransferCallback,
+    val speaker: FakeSpeaker = FakeSpeaker(),
+    /** Đã có phiên Cast từ trước: Media3 bắt đầu ngay ở loa và không gọi [transfer]. */
+    startsOnSpeaker: Boolean = false,
+) : ForwardingSimpleBasePlayer(if (startsOnSpeaker) speaker else phone) {
 
     fun connect() = switchTo(speaker)
     fun disconnect() = switchTo(phone)

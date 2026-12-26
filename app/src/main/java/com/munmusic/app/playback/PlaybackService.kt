@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.future
@@ -116,7 +117,6 @@ class PlaybackService : MediaLibraryService() {
     private var phone: ExoPlayer? = null
     private var speaker: SpeakerPlayer? = null
     private var speakerSession: SpeakerSession? = null
-    private var speakersAsked = false
 
     /** [com.munmusic.app.library.Track.key] của các bài yêu thích; null khi database chưa trả lời hoặc đọc không được. */
     private var favorites: Set<String>? = null
@@ -148,6 +148,7 @@ class PlaybackService : MediaLibraryService() {
         val player = QueuePlayer(speaker, exo)
         phone = exo
         this.speaker = speaker
+        waitForSpeakers()
 
         val skipper = BadTrackSkipper(player, limit = { if (speaker.isCasting) SPEAKER_SKIPS else Int.MAX_VALUE }) { title, skipped ->
             val text = getString(if (skipped) R.string.track_skipped else R.string.track_failed, title)
@@ -205,20 +206,17 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         // Người dùng có thể bật quyền rồi lên xe luôn, không mở app.
         (application as MunMusicApp).container.checkAudioAccess()
-        if (controllerInfo.uid == Process.myUid()) findSpeakers()
         return session
     }
 
     /**
-     * Chỉ khi app mở ra, và chỉ sau khi luồng chính rảnh: phát nhạc trên xe hay từ tai nghe không cần tới loa Google. Máy
-     * không có Google Play services thì mọi thứ vẫn như trước.
+     * Service không tự nạp thư viện Cast, chỉ chờ: nó được nạp khi người nghe mở bảng chọn thiết bị, thường là giữa lúc đang
+     * phát. Phiên điều khiển và nhạc đang phát không đổi khi nó tới.
      */
-    private fun findSpeakers() {
-        if (speakersAsked) return
-        speakersAsked = true
+    private fun waitForSpeakers() {
         scope.launch(Dispatchers.Main) {
             val speakers = (application as MunMusicApp).container.speakers
-            val cast = speakers.cast() ?: return@launch
+            val cast = speakers.ready.filterNotNull().first()
             val speaker = speaker ?: return@launch
             speakerSession = SpeakerSession(this@PlaybackService, scope, cast, speakers, speaker, phone ?: return@launch) { say(getString(it)) }
         }

@@ -7,17 +7,19 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.media3.cast.CastPlayer
 import androidx.media3.cast.RemoteCastPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.CastStatusCodes
 import com.google.android.gms.cast.MediaError
-import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.SessionTransferCallback
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.munmusic.app.R
+import com.munmusic.app.cast.SpeakerPlayer.Leaving
 import com.munmusic.app.transfer.localAddresses
 import com.munmusic.app.transfer.pickAddress
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +39,9 @@ import java.io.IOException
 /** Đổi WiFi có vài giây không có địa chỉ nào. */
 private const val NO_ADDRESS_MS = 5_000L
 
+/** Tạm dừng lâu hơn mức này thì cho máy ngủ. */
+private const val AWAKE_WHILE_PAUSED_MS = 10 * 60_000L
+
 /** Các việc cần làm trong lúc đang nối với loa: chạy server nhạc, giữ WiFi và máy không ngủ. Không phụ thuộc thư viện Cast. */
 @UnstableApi
 internal class SpeakerServing(
@@ -52,9 +57,30 @@ internal class SpeakerServing(
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
+    private var sleep: Job? = null
+    private val playing = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = stayAwake()
+    }
+
+    /** Giữ máy thức khi đang phát và một lúc sau khi tạm dừng. Phát lại, dù từ app, xe hay loa, thì lại giữ. */
+    private fun stayAwake() {
+        val state = speaker.playbackState
+        if (speaker.playWhenReady && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
+            sleep?.cancel()
+            sleep = null
+            acquireLocks()
+        } else if (sleep == null) {
+            sleep = scope.launch(Dispatchers.Main) {
+                delay(AWAKE_WHILE_PAUSED_MS)
+                releaseLocks()
+            }
+        }
+    }
+
     fun start() {
         stop()
         acquireLocks()
+        speaker.addListener(playing)
         job = scope.launch(Dispatchers.Main) {
             addresses.distinctUntilChanged().collectLatest { address ->
                 if (address != null) serve(address) else delay(NO_ADDRESS_MS)
@@ -68,6 +94,9 @@ internal class SpeakerServing(
     fun stop() {
         job?.cancel()
         job = null
+        speaker.removeListener(playing)
+        sleep?.cancel()
+        sleep = null
         releaseLocks()
     }
 
@@ -84,9 +113,10 @@ internal class SpeakerServing(
         }
     }
 
-    // Không hạn giờ: nghe cả buổi cũng được. Rời loa hoặc service tắt là thả khóa.
+    // Không hạn giờ: nghe cả buổi cũng được. Dừng lâu, rời loa hoặc service tắt là thả khóa.
     @SuppressLint("WakelockTimeout")
     private fun acquireLocks() {
+        if (wakeLock != null) return
         wakeLock = context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MunMusic:speaker")
             .apply { setReferenceCounted(false); acquire() }
@@ -121,44 +151,37 @@ internal class SpeakerSession(
     private val say: (Int) -> Unit,
 ) {
     private val serving = SpeakerServing(context, scope, speaker) { reason ->
-        // Rời loa trước: câu báo sau cùng là câu được hiện.
+        speaker.leave(Leaving.GIVE_UP)
         endSession()
         say(reason)
     }
 
     private var client: RemoteMediaClient? = null
 
-    /** Trình phát Cast của Media3 không báo lỗi, nên phải nghe riêng. */
+    /** Đăng ký trước trình phát Cast của Media3, nên luôn được gọi trước nó. */
     private val status = object : RemoteMediaClient.Callback() {
-        private var lastReason = MediaStatus.IDLE_REASON_NONE
+        private val reports = SpeakerReports(speaker)
 
         override fun onMediaError(error: MediaError) {
-            // Chỉ hai loại này nói về bài đang mở; gửi bài mới đè lên bài cũ thì bị báo LOAD_CANCELLED.
+            // Chỉ hai loại này nói về bài đang mở; gửi bài mới đè lên bài cũ thì bị báo LOAD_CANCELLED. Lỗi không kèm địa
+            // chỉ của bài, nên để [SpeakerPlayer] tự đoán.
             if (error.type == MediaError.ERROR_TYPE_ERROR || error.type == MediaError.ERROR_TYPE_LOAD_FAILED) speaker.speakerFailed()
         }
 
-        /** Loa gửi lại cùng một trạng thái nhiều lần; chỉ lần đổi mới đáng nghe. */
         override fun onStatusUpdated() {
             val client = client ?: return
-            val reason = if (client.playerState == MediaStatus.PLAYER_STATE_IDLE) client.idleReason else MediaStatus.IDLE_REASON_NONE
-            if (reason == lastReason) return
-            lastReason = reason
-            when (reason) {
-                MediaStatus.IDLE_REASON_ERROR -> speaker.speakerFailed()
-                MediaStatus.IDLE_REASON_FINISHED -> speaker.speakerFinished()
-                MediaStatus.IDLE_REASON_CANCELED -> speaker.speakerStopped()
-            }
+            reports.onStatus(client.mediaInfo?.contentId, client.playerState, client.idleReason, client.isLoadingNextItem)
         }
     }
 
     private val sessions = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(session: CastSession, id: String) = connected(session)
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = connected(session)
-        override fun onSessionEnding(session: CastSession) = disconnected()
-        override fun onSessionEnded(session: CastSession, error: Int) = disconnected()
+        override fun onSessionEnding(session: CastSession) = ends(session)
+        override fun onSessionEnded(session: CastSession, error: Int) = ends(session)
         override fun onSessionSuspended(session: CastSession, reason: Int) = disconnected()
         override fun onSessionStartFailed(session: CastSession, error: Int) {
-            speaker.anotherSpeakerChosen = false
+            speaker.stays()
             if (error != CastStatusCodes.CANCELED) say(R.string.speaker_connect_failed)
         }
 
@@ -170,15 +193,22 @@ internal class SpeakerSession(
     /** Người nghe chọn điện thoại hay Bluetooth trong bảng đầu ra của Android; được báo trước khi phiên kết thúc. */
     private val transfers = object : SessionTransferCallback() {
         override fun onTransferring(type: Int) {
-            if (type == TRANSFER_TYPE_FROM_REMOTE_TO_LOCAL) speaker.phoneChosen = true
+            if (type == TRANSFER_TYPE_FROM_REMOTE_TO_LOCAL) speaker.systemMovesToPhone()
         }
+
+        /** Không chuyển được, nên vẫn ở loa. Lần rời loa sau đó, ví dụ do mất WiFi, không phải là lựa chọn này nữa. */
+        override fun onTransferFailed(type: Int, reason: Int) = speaker.stays()
     }
 
     init {
         speaker.onCasting = { if (it) serving.start() else serving.stop() }
         speaker.onLost = { say(R.string.speaker_lost) }
-        speakers.onPhoneChosen = { speaker.phoneChosen = speaker.isCasting }
-        speakers.onSpeakerChosen = { speaker.anotherSpeakerChosen = speaker.isCasting }
+        speaker.onTaken = { say(R.string.speaker_taken) }
+        speakers.onPhoneChosen = {
+            speaker.leave(Leaving.PHONE)
+            endSession()
+        }
+        speakers.onSpeakerChosen = { speaker.leave(Leaving.OTHER_SPEAKER) }
         cast.sessionManager.addSessionManagerListener(sessions, CastSession::class.java)
         cast.addSessionTransferCallback(transfers)
         val remote = RemoteCastPlayer.Builder(context).setMediaItemConverter(SpeakerItemConverter()).build()
@@ -191,7 +221,16 @@ internal class SpeakerSession(
     private fun connected(session: CastSession) {
         client?.unregisterCallback(status)
         client = session.remoteMediaClient?.also { it.registerCallback(status) }
-        speakers.connected.value = session.castDevice?.friendlyName ?: context.getString(R.string.speaker_unnamed)
+        val device = session.castDevice
+        val name = device?.friendlyName ?: context.getString(R.string.speaker_unnamed)
+        speakers.connected.value = Speaker(id = "", name = name, device = device?.deviceId)
+    }
+
+    /** Chạy trước khi Media3 đổi trình phát. Đổi loa trong bảng của Android chỉ thấy được qua loa đang được chọn. */
+    private fun ends(session: CastSession) {
+        val selected = MediaRouter.getInstance(context).selectedRoute.castDevice?.deviceId
+        if (movesOn(session.castDevice?.deviceId, selected)) speaker.leave(Leaving.OTHER_SPEAKER)
+        disconnected()
     }
 
     private fun disconnected() {
@@ -200,11 +239,14 @@ internal class SpeakerSession(
         speakers.connected.value = null
     }
 
-    private fun endSession() = cast.sessionManager.endCurrentSession(true)
+    /** Tắt luôn trình phát trên loa, trừ khi app khác đang dùng nó. */
+    private fun endSession() = cast.sessionManager.endCurrentSession(!speaker.isTaken)
 
     /** Service sắp tắt: server cũng mất, nên loa phải dừng. Gọi trước khi trình phát được thả. */
     fun close() {
         speaker.onLost = {}
+        speaker.onTaken = {}
+        speaker.leave(Leaving.GIVE_UP)
         if (speaker.isCasting) endSession()
         serving.stop()
         disconnected()

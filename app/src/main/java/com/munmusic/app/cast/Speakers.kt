@@ -2,11 +2,11 @@ package com.munmusic.app.cast
 
 import android.content.Context
 import android.content.Intent
-import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import androidx.mediarouter.app.SystemOutputSwitcherDialogController
 import androidx.mediarouter.media.MediaRouter
+import com.google.android.gms.cast.CastDevice
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
@@ -14,7 +14,7 @@ import com.munmusic.app.transfer.localAddresses
 import com.munmusic.app.transfer.pickAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.async
@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,8 +34,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-/** Một loa, nhóm loa, TV hay Chromecast trong cùng WiFi. */
-data class Speaker(val id: String, val name: String, val connecting: Boolean = false)
+/** Một loa, nhóm loa, TV hay Chromecast trong cùng WiFi. [device] là mã của chính thiết bị; tên thì có thể trùng nhau. */
+data class Speaker(val id: String, val name: String, val connecting: Boolean = false, val device: String? = null)
 
 /** Những gì bảng chọn thiết bị hiện ra. */
 sealed interface SpeakerList {
@@ -56,38 +57,57 @@ internal fun speakerList(wifi: Boolean, speakers: List<Speaker>, firstLook: Bool
 /**
  * Tìm và chọn loa Google. Sống cùng app; giao diện chọn ở đây, còn [SpeakerSession] trong service lo việc phát.
  *
- * Thư viện Cast chỉ được nạp ở lần [cast] đầu tiên. Mọi hàm gọi trên luồng chính.
+ * Thư viện Cast có thể gửi số liệu sử dụng cho Google và không có cách tắt. Vì vậy không gì của nó được chạy trước khi người
+ * nghe mở bảng chọn thiết bị, tức là trước lần gọi [list] đầu tiên. Mọi hàm gọi trên luồng chính.
  */
 class Speakers internal constructor(
     private val context: Context,
-    scope: CoroutineScope,
-    load: suspend (Context) -> CastContext?,
+    private val scope: CoroutineScope,
+    private val load: suspend (Context) -> CastContext?,
 ) {
     constructor(context: Context, scope: CoroutineScope) : this(context, scope, ::loadCast)
 
-    /** Không thuộc về nơi gọi: đóng bảng chọn giữa chừng không làm hỏng lần nạp mà service cũng đang chờ. */
-    private val loading = scope.async(Dispatchers.Main, CoroutineStart.LAZY) {
-        try {
-            load(context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Speakers", "Google Cast is not available", e)
-            null
-        }
-    }
+    /** Lần nạp đang chạy. */
+    private var loading: Deferred<CastContext?>? = null
 
-    /** Tên loa đang nối, null khi phát trên điện thoại. */
-    val connected = MutableStateFlow<String?>(null)
+    /** Đã có lần nào bắt đầu nạp chưa, kể cả lần hỏng. */
+    internal var wasAsked = false
+        private set
 
-    /** Do [SpeakerSession] đặt. */
+    private val _ready = MutableStateFlow<CastContext?>(null)
+
+    /** Thư viện Cast khi đã nạp xong; null trước đó. Chỉ nghe thì không làm nó được nạp. */
+    internal val ready = _ready.asStateFlow()
+
+    /** Loa đang nối, null khi phát trên điện thoại. */
+    val connected = MutableStateFlow<Speaker?>(null)
+
+    /** Ngắt loa và nghe tiếp trên điện thoại. Do [SpeakerSession] đặt. */
     internal var onPhoneChosen: () -> Unit = {}
 
     /** Do [SpeakerSession] đặt. */
     internal var onSpeakerChosen: () -> Unit = {}
 
-    /** null khi máy không có Google Play services, hoặc bản của nó không dùng được. */
-    internal suspend fun cast(): CastContext? = loading.await()
+    /** null khi máy không có Google Play services, hoặc nó chưa dùng được lúc này; lần gọi sau sẽ thử lại. */
+    private suspend fun cast(): CastContext? {
+        ready.value?.let { return it }
+        wasAsked = true
+        // Không thuộc về nơi gọi: đóng bảng chọn giữa chừng không làm hỏng lần nạp.
+        val current = loading ?: scope.async(Dispatchers.Main) {
+            try {
+                load(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Speakers", "Google Cast is not available", e)
+                null
+            }
+        }.also { loading = it }
+        val cast = current.await()
+        if (loading === current) loading = null
+        if (cast != null) _ready.value = cast
+        return cast
+    }
 
     /** Tìm loa trong lúc có người nghe flow này; thôi nghe là thôi tìm. */
     fun list(): Flow<SpeakerList> = flow {
@@ -113,7 +133,12 @@ class Speakers internal constructor(
             val found = router.routes.filter {
                 it.isEnabled && !it.isDefault && !it.isBluetooth && selector != null && it.matchesSelector(selector)
             }
-            trySend(found.map { Speaker(it.id, it.name, it.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING) })
+            trySend(
+                found.map {
+                    val connecting = it.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTING
+                    Speaker(it.id, it.name, connecting, it.castDevice?.deviceId)
+                },
+            )
         }
         val callback = object : MediaRouter.Callback() {
             override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = publish()
@@ -134,12 +159,10 @@ class Speakers internal constructor(
     }
 
     /** Ngắt loa và nghe tiếp trên điện thoại, ở loa ngoài, tai nghe hay Bluetooth đang nối. */
-    suspend fun usePhone() {
-        val cast = cast() ?: return
-        onPhoneChosen()
-        cast.sessionManager.endCurrentSession(true)
-    }
+    fun usePhone() = onPhoneChosen()
 }
+
+internal val MediaRouter.RouteInfo.castDevice: CastDevice? get() = CastDevice.getFromBundle(extras)
 
 /**
  * Bảng chọn đầu ra của Android: loa ngoài, tai nghe, Bluetooth, và loa Cast trên máy hỗ trợ. Android 10 không có bảng
@@ -150,19 +173,8 @@ fun openSystemOutputs(context: Context) {
     if (!shown) runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
 }
 
-/**
- * Chờ luồng chính rảnh rồi mới bắt đầu, để lúc mở app không chậm hơn; phần nặng (nạp mã từ Google Play services) chạy ở
- * luồng nền.
- */
+/** Phần nặng (nạp mã từ Google Play services) chạy ở luồng nền. */
 private suspend fun loadCast(context: Context): CastContext? {
-    withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { waiting ->
-            Looper.myQueue().addIdleHandler {
-                if (waiting.isActive) waiting.resume(Unit)
-                false
-            }
-        }
-    }
     val status = withContext(Dispatchers.IO) { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) }
     if (status != ConnectionResult.SUCCESS) return null
     return withContext(Dispatchers.Main) {

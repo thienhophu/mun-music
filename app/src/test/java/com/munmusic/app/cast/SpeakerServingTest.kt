@@ -98,6 +98,34 @@ class SpeakerServingTest {
         waitUntil("the server is gone") { ask(url).first == -1 }
     }
 
+    /** Tạm dừng rồi quên: máy phải được ngủ. Phát lại thì khóa được giữ lại, và server vẫn còn. */
+    @Test fun aLongPauseLetsThePhoneSleep() {
+        fun held() = ShadowPowerManager.getLatestWakeLock().isHeld to
+            shadowOf(app.getSystemService(WifiManager::class.java)).activeLockCount
+        fun pass(minutes: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(minutes))
+        layer.play()
+        waitUntil("playing") { layer.isPlaying }
+        cast.connect()
+        val url = loads(1).address
+        cast.speaker.opens()
+        pass(60)
+        assertEquals("playing", true to 1, held())
+        layer.pause()
+        pass(5)
+        assertEquals("a short pause", true to 1, held())
+        layer.play()
+        pass(1)
+        layer.pause()
+        pass(9)
+        assertEquals("counted from the last pause", true to 1, held())
+        pass(2)
+        assertEquals(false to 0, held())
+        assertEquals("the server stays", 200, ask(url).first)
+        layer.play()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(true to 1, held())
+    }
+
     /** Service tắt đột ngột thì chỉ có scope bị hủy. */
     @Test fun theServerDiesWithTheService() {
         cast.connect()

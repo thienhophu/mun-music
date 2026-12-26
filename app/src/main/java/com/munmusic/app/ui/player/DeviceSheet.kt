@@ -20,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,21 +42,21 @@ import com.munmusic.app.cast.openSystemOutputs
 import com.munmusic.app.ui.MunSheet
 import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.theme.MunColors
-import kotlinx.coroutines.launch
 
 /** Nút chọn nơi phát, có tên loa khi đang phát ở loa. Bảng chọn mở từ đây. */
 @Composable
 fun DeviceButton(speakers: Speakers, modifier: Modifier = Modifier) {
     val connected by speakers.connected.collectAsStateWithLifecycle()
-    var open by rememberSaveable { mutableStateOf(false) }
-    val label = connected?.let { stringResource(R.string.devices_playing_on, it) } ?: stringResource(R.string.devices)
+    // Không lưu lại qua lần mở app sau: bảng này chỉ được mở, và thư viện Cast chỉ được nạp, khi người nghe bấm nút.
+    var open by remember { mutableStateOf(false) }
+    val label = connected?.let { stringResource(R.string.devices_playing_on, it.name) } ?: stringResource(R.string.devices)
     val color = if (connected == null) MunColors.TextSecondary else MunColors.Accent
 
     TextButton(onClick = { open = true }, modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = label }) {
         Icon(painterResource(R.drawable.ic_devices), contentDescription = null, tint = color)
         connected?.let {
             Text(
-                text = it,
+                text = it.name,
                 color = color,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
@@ -70,7 +68,6 @@ fun DeviceButton(speakers: Speakers, modifier: Modifier = Modifier) {
 
     if (open) {
         val context = LocalContext.current
-        val scope = rememberCoroutineScope()
         // Chỉ tìm loa trong lúc bảng này mở: tìm liên tục rất tốn pin.
         val list by remember(speakers) { speakers.list() }.collectAsStateWithLifecycle(SpeakerList.Searching)
         DeviceSheet(
@@ -78,7 +75,7 @@ fun DeviceButton(speakers: Speakers, modifier: Modifier = Modifier) {
             connected = connected,
             onPhone = {
                 open = false
-                if (connected != null) scope.launch { speakers.usePhone() }
+                if (connected != null) speakers.usePhone()
             },
             onOutputs = {
                 open = false
@@ -97,7 +94,7 @@ fun DeviceButton(speakers: Speakers, modifier: Modifier = Modifier) {
 @Composable
 private fun DeviceSheet(
     list: SpeakerList,
-    connected: String?,
+    connected: Speaker?,
     onPhone: () -> Unit,
     onOutputs: () -> Unit,
     onSpeaker: (Speaker) -> Unit,
@@ -114,7 +111,7 @@ private fun DeviceSheet(
             DeviceRow(R.drawable.ic_phone, stringResource(R.string.devices_phone), isCurrent = connected == null, onClick = onPhone)
             DeviceRow(R.drawable.ic_devices, stringResource(R.string.devices_outputs), onClick = onOutputs)
             HorizontalDivider()
-            if (connected != null) DeviceRow(R.drawable.ic_speaker, connected, isCurrent = true, onClick = onDismiss)
+            if (connected != null) DeviceRow(R.drawable.ic_speaker, connected.name, isCurrent = true, onClick = onDismiss)
             speakerRows(list, connected).forEach { speaker ->
                 val detail = if (speaker.connecting) stringResource(R.string.devices_connecting) else null
                 DeviceRow(R.drawable.ic_speaker, speaker.name, detail, onClick = { onSpeaker(speaker) })
@@ -129,12 +126,14 @@ private fun DeviceSheet(
     }
 }
 
-/** Loa đang nối đã có hàng riêng. */
-internal fun speakerRows(list: SpeakerList, connected: String?): List<Speaker> =
-    (list as? SpeakerList.Found)?.speakers.orEmpty().filter { it.name != connected }
+/** Loa đang nối đã có hàng riêng. Bỏ đúng thiết bị đó, không bỏ loa khác trùng tên. */
+internal fun speakerRows(list: SpeakerList, connected: Speaker?): List<Speaker> =
+    (list as? SpeakerList.Found)?.speakers.orEmpty()
+        .distinctBy { it.device ?: it.id }
+        .filter { it.device == null || it.device != connected?.device }
 
 /** Câu giải thích dưới danh sách loa; luôn có, để danh sách trống không gây khó hiểu. */
-internal fun speakerNote(list: SpeakerList, connected: String?): Int = when (list) {
+internal fun speakerNote(list: SpeakerList, connected: Speaker?): Int = when (list) {
     SpeakerList.Searching -> R.string.devices_searching
     SpeakerList.NoPlayServices -> R.string.devices_no_play_services
     SpeakerList.NoWifi -> R.string.devices_no_wifi

@@ -4,12 +4,14 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import androidx.media3.common.util.UnstableApi
+import androidx.mediarouter.media.MediaRouter
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
 import com.google.android.gms.cast.framework.CastContext
 import com.munmusic.app.FakeMedia
+import com.munmusic.app.MainActivity
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
 import com.munmusic.app.library.LibraryIndex
@@ -58,9 +60,57 @@ class SpeakersTest {
     @Test fun withoutPlayServicesTheListSaysSo() {
         val speakers = Speakers(RuntimeEnvironment.getApplication(), scope)
         assertEquals(listOf(SpeakerList.Searching, SpeakerList.NoPlayServices), shown(speakers))
-        val back = scope.launch { speakers.usePhone() }
-        waitUntil("nothing to leave") { back.isCompleted }
+        speakers.usePhone()
         assertNull(speakers.connected.value)
+    }
+
+    /** Tính năng Cast có thể gửi số liệu cho Google, nên không gì của nó được chạy khi chưa mở bảng chọn thiết bị. */
+    @Config(application = MunMusicApp::class)
+    @Test fun nothingOfCastRunsBeforeTheSheetIsOpened() {
+        val app = RuntimeEnvironment.getApplication() as MunMusicApp
+        shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
+        FakeMedia().install(app)
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        val name = ComponentName(app, PlaybackService::class.java)
+        val binder = service.get().onBind(Intent(MediaLibraryService.SERVICE_INTERFACE).setComponent(name))
+        shadowOf(app).setComponentNameAndServiceForBindService(name, binder)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        waitUntil("scanned") { app.container.library.index.value.tracks.size == 1 }
+        app.container.player.play(app.container.library.index.value.tracks, 0)
+        waitUntil("the app controls the service") { app.container.player.state.value.current != null }
+        val end = System.currentTimeMillis() + 500
+        waitUntil("time to misbehave") { System.currentTimeMillis() > end }
+
+        assertFalse("asked for Cast", app.container.speakers.wasAsked)
+        assertNull("Google's Cast library", CastContext.getSharedInstance())
+        val router = MediaRouter::class.java.getDeclaredField("sGlobal").apply { isAccessible = true }
+        assertNull("the search for speakers", router.get(null))
+        activity.pause().stop().destroy()
+        service.destroy()
+    }
+
+    /** Hai loa trùng tên là hai loa; chỉ chính loa đang nối mới bị bỏ khỏi danh sách. */
+    @Test fun twoSpeakersMayHaveTheSameName() {
+        val first = Speaker("1", "Kitchen", device = "a")
+        val second = Speaker("2", "Kitchen", device = "b")
+        assertEquals(listOf(second), speakerRows(SpeakerList.Found(listOf(first, second)), first))
+        assertEquals("one device found twice", 1, speakerRows(SpeakerList.Found(listOf(first, first.copy(id = "3"))), null).size)
+    }
+
+    /** Trong bảng của Android cũng đổi được từ loa này sang loa khác; thư viện Cast không báo riêng việc đó. */
+    @Test fun choosingAnotherSpeakerIsSeenFromTheRoute() {
+        assertTrue(movesOn(ended = "a", selected = "b"))
+        assertFalse("the same speaker, gone", movesOn(ended = "a", selected = "a"))
+        assertFalse("back to the phone, or WiFi lost", movesOn(ended = "a", selected = null))
+        assertFalse(movesOn(ended = null, selected = "b"))
+    }
+
+    @Test fun openingTheSheetAgainTriesAgain() {
+        var tries = 0
+        val broken: suspend (android.content.Context) -> CastContext? = { tries++; null }
+        val speakers = Speakers(RuntimeEnvironment.getApplication(), scope, broken)
+        repeat(2) { shown(speakers) }
+        assertEquals(2, tries)
     }
 
     @Test fun aBrokenCastLibraryIsTheSameAsNone() {
@@ -68,7 +118,7 @@ class SpeakersTest {
         val broken: suspend (android.content.Context) -> CastContext? = { tries++; error("broken") }
         val speakers = Speakers(RuntimeEnvironment.getApplication(), scope, broken)
         repeat(2) { assertEquals(SpeakerList.NoPlayServices, shown(speakers).last()) }
-        assertEquals(1, tries)
+        assertEquals(2, tries)
     }
 
     @Config(application = MunMusicApp::class)
@@ -82,8 +132,7 @@ class SpeakersTest {
         shadowOf(app).setComponentNameAndServiceForBindService(name, binder)
         val connecting = MediaController.Builder(app, SessionToken(app, name)).buildAsync()
         waitUntil("connected") { connecting.isDone }
-        val asked = scope.launch { app.container.speakers.cast() }
-        waitUntil("the answer about Play services") { asked.isCompleted }
+        assertEquals(SpeakerList.NoPlayServices, shown(app.container.speakers).last())
 
         val controller = connecting.get()
         waitUntil("scanned") { app.container.library.index.value.tracks.size == 1 }
@@ -94,10 +143,10 @@ class SpeakersTest {
     }
 
     @Test fun theSheetAlwaysExplainsItself() {
-        val kitchen = Speaker("1", "Kitchen")
-        val both = SpeakerList.Found(listOf(kitchen, Speaker("2", "Bedroom")))
+        val kitchen = Speaker("1", "Kitchen", device = "a")
+        val both = SpeakerList.Found(listOf(kitchen, Speaker("2", "Bedroom", device = "b")))
         assertEquals(listOf("Kitchen", "Bedroom"), speakerRows(both, null).map { it.name })
-        assertEquals("the connected one has its own row", listOf("Bedroom"), speakerRows(both, "Kitchen").map { it.name })
+        assertEquals("the connected one has its own row", listOf("Bedroom"), speakerRows(both, kitchen).map { it.name })
         assertEquals(R.string.devices_none, speakerNote(SpeakerList.Found(emptyList()), null))
         assertEquals(R.string.devices_no_wifi, speakerNote(SpeakerList.NoWifi, null))
         assertEquals(emptyList<Speaker>(), speakerRows(SpeakerList.NoPlayServices, null))

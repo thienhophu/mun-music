@@ -4,6 +4,8 @@ import android.os.Looper
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.google.android.gms.cast.MediaStatus
+import com.munmusic.app.cast.SpeakerPlayer.Leaving
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.BadTrackSkipper
@@ -125,7 +127,7 @@ class SpeakerPlayerTest {
         idle()
         assertFalse(player.playWhenReady)
         assertEquals(9_000, player.currentPosition)
-        layer.phoneChosen = true
+        layer.leave(Leaving.PHONE)
         cast.disconnect()
         idle()
         assertFalse(player.playWhenReady)
@@ -144,7 +146,7 @@ class SpeakerPlayerTest {
         idle()
         assertEquals(order[1], current)
         assertTrue(player.shuffleModeEnabled)
-        layer.phoneChosen = true
+        layer.leave(Leaving.PHONE)
         cast.disconnect()
         idle()
         assertEquals(order, player.currentTimeline.playOrder(shuffle = true).map { it + 1L })
@@ -158,7 +160,7 @@ class SpeakerPlayerTest {
         speaker.nextSong()
         speaker.playsTo(70_000)
         idle()
-        layer.phoneChosen = true
+        layer.leave(Leaving.PHONE)
         cast.disconnect()
         idle()
         assertTrue(player.playWhenReady)
@@ -449,7 +451,7 @@ class SpeakerPlayerTest {
         idle()
         var lost = 0
         layer.onLost = { lost++ }
-        layer.anotherSpeakerChosen = true
+        layer.leave(Leaving.OTHER_SPEAKER)
         cast.disconnect()
         idle()
         assertFalse("not through the phone in between", phone.playWhenReady)
@@ -480,5 +482,271 @@ class SpeakerPlayerTest {
         idle(1_000)
         layer.speakerFailed()
         assertEquals(3, messages.size)
+    }
+
+    // Trạng thái của loa đi theo hai đường như trong thư viện Cast: SpeakerReports nghe trước, trình phát Cast đổi theo sau.
+    private val reports = SpeakerReports(layer)
+
+    private fun address(slot: Int) = speaker.address(slot)
+
+    private fun goesIdle(reason: Int, slot: Int, loadingNext: Boolean = false) =
+        reports.onStatus(address(slot), MediaStatus.PLAYER_STATE_IDLE, reason, loadingNext)
+
+    private fun plays(address: String) = reports.onStatus(address, MediaStatus.PLAYER_STATE_PLAYING, 0, false)
+
+    private val theirs = "https://example.com/announcement/2"
+
+    @Test fun movingToTheNextSongIsNotTheEnd() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        goesIdle(MediaStatus.IDLE_REASON_FINISHED, slot = 0, loadingNext = true)
+        idle()
+        assertEquals("the speaker goes on by itself", 1, speaker.loads.size)
+        plays(address(1))
+        speaker.nextSong()
+        idle()
+        assertEquals(2L, current)
+        assertEquals(1, speaker.loads.size)
+        // Bài cuối của loa hết thật, dù trước đó đã có một lần FINISHED khác.
+        plays(address(2))
+        speaker.nextSong()
+        idle()
+        goesIdle(MediaStatus.IDLE_REASON_FINISHED, slot = 2)
+        idle()
+        assertEquals(Player.STATE_ENDED, player.playbackState)
+    }
+
+    /** Loa báo lỗi của bài 2 trước khi trình phát Cast kịp chuyển sang bài đó. */
+    @Test fun theRightSongIsBlamed() {
+        queue(tracks(1L..4L))
+        connectAndOpen()
+        goesIdle(MediaStatus.IDLE_REASON_ERROR, slot = 1, loadingNext = true)
+        goesIdle(MediaStatus.IDLE_REASON_ERROR, slot = 1)
+        idle()
+        assertEquals(listOf("skipped Song 2"), messages)
+        assertEquals(listOf(3L, 4L), lastLoad)
+    }
+
+    @Test fun givingUpSilencesTheSpeaker() {
+        queue(tracks(1L..1L))
+        connect()
+        idle(SPEAKER_TIMEOUT_MS + 100)
+        assertEquals(listOf("stopped at Song 1"), messages)
+        assertEquals(1, speaker.stops)
+        // Lệnh dừng tới lúc loa chưa có gì để dừng, rồi loa mới mở xong bài.
+        speaker.opens()
+        idle()
+        assertEquals(2, speaker.stops)
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+        player.prepareIfStopped()
+        player.play()
+        idle()
+        speaker.opens()
+        idle()
+        assertTrue(player.isPlaying)
+        assertEquals(2, speaker.stops)
+    }
+
+    @Test fun anotherAppOnTheSpeakerPausesUs() {
+        queue(tracks(1L..5L), index = 1)
+        connectAndOpen()
+        speaker.playsTo(30_000)
+        idle()
+        idle(10_000)
+        var told = 0
+        layer.onTaken = { told++ }
+        plays(theirs)
+        speaker.takenBy(theirs)
+        idle()
+        assertEquals(1, told)
+        assertFalse(player.playWhenReady)
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+        assertEquals(2L, current)
+        assertTrue("${player.currentPosition}", player.currentPosition in 30_000..45_000)
+
+        // Các nút của ta không đụng tới nhạc của họ, và nhạc của họ hết thì cũng không giành lại loa.
+        player.pause()
+        player.seekToNext()
+        player.addMediaItem(tracks(9L..9L).single().toMediaItem())
+        idle()
+        assertTrue("theirs still plays", speaker.isPlaying)
+        reports.onStatus(theirs, MediaStatus.PLAYER_STATE_IDLE, MediaStatus.IDLE_REASON_FINISHED, false)
+        speaker.report(Player.STATE_IDLE)
+        idle(60_000)
+        assertEquals(0, speaker.stops)
+        assertEquals(1, speaker.loads.size)
+        assertTrue(messages.isEmpty())
+
+        // Chỉ khi người nghe bấm phát.
+        player.prepareIfStopped()
+        player.play()
+        idle()
+        assertEquals(2, speaker.loads.size)
+        assertEquals(3L, lastLoad.first())
+        assertTrue(speaker.loads.last().play)
+    }
+
+    /** Loa đang phát nhạc của app khác lúc ta nối vào: người nghe đã chọn loa này, nên nhạc của ta thay vào. */
+    @Test fun connectingOverAnotherAppIsNotBeingTaken() {
+        queue(tracks(1L..2L))
+        connect()
+        plays(theirs)
+        idle()
+        plays(address(0))
+        speaker.opens()
+        idle()
+        assertTrue(player.isPlaying)
+        assertEquals(1L, current)
+    }
+
+    /** Bị giành loa trước khi bài của ta kịp hiện ra: hết giờ thì dừng, không gửi bài kế tiếp đè lên. */
+    @Test fun timingOutUnderAnotherAppDoesNotTakeTheSpeakerBack() {
+        queue(tracks(1L..3L))
+        connect()
+        plays(theirs)
+        speaker.takenBy(theirs)
+        idle(5 * SPEAKER_TIMEOUT_MS)
+        assertEquals(1, speaker.loads.size)
+        assertEquals(0, speaker.stops)
+        assertFalse(player.playWhenReady)
+        assertEquals(1L, current)
+    }
+
+    private fun loseTheSpeaker() {
+        cast.disconnect()
+        idle()
+        assertFalse("the phone must stay silent", phone.playWhenReady)
+        assertFalse(player.playWhenReady)
+    }
+
+    /** Chọn điện thoại chỉ có giá trị cho lần rời loa ngay sau đó; mọi lần khác đều im lặng. */
+    @Test fun aFailedMoveToThePhoneIsForgotten() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.systemMovesToPhone()
+        layer.stays()
+        loseTheSpeaker()
+    }
+
+    @Test fun aChoiceNobodyFollowedUpExpires() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.leave(Leaving.PHONE)
+        idle(60_000)
+        loseTheSpeaker()
+    }
+
+    @Test fun givingUpIsNeverAChoice() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.leave(Leaving.GIVE_UP)
+        layer.systemMovesToPhone()
+        loseTheSpeaker()
+    }
+
+    @Test fun aChoiceMadeOnThePhoneIsNotKeptForLater() {
+        queue(tracks(1L..3L))
+        layer.leave(Leaving.PHONE)
+        layer.systemMovesToPhone()
+        connectAndOpen()
+        loseTheSpeaker()
+    }
+
+    @Test fun aSecondSpeakerThatNeverAnswersIsForgotten() {
+        queue(tracks(1L..3L))
+        connectAndOpen()
+        layer.leave(Leaving.OTHER_SPEAKER)
+        loseTheSpeaker()
+        idle(10 * 60_000)
+        connect()
+        assertFalse(speaker.loads.last().play)
+    }
+
+    @Test fun aPausedSpeakerHasAllTheTimeItNeeds() {
+        queue(tracks(1L..2L), play = false)
+        connect()
+        idle(10 * SPEAKER_TIMEOUT_MS)
+        assertTrue(messages.isEmpty())
+        player.play()
+        idle(SPEAKER_TIMEOUT_MS + 100)
+        assertEquals("counting starts at play", listOf("skipped Song 1"), messages)
+    }
+
+    @Test fun aSpeakerSeenLoadingGetsMoreTime() {
+        queue(tracks(1L..2L))
+        connect()
+        speaker.opens()
+        speaker.buffers()
+        idle(2 * SPEAKER_TIMEOUT_MS)
+        assertTrue(messages.isEmpty())
+        idle(SPEAKER_TIMEOUT_MS + 5_000)
+        assertEquals("but not forever", listOf("skipped Song 1"), messages)
+    }
+
+    @Test fun seekingWhilePausedStaysPaused() {
+        queue(tracks(1L..2L), play = false)
+        connectAndOpen()
+        val shown = mutableListOf<Boolean>()
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                shown += playWhenReady
+            }
+        })
+        player.seekTo(40_000)
+        speaker.buffers()
+        idle()
+        speaker.report(Player.STATE_READY, playing = false)
+        idle()
+        assertTrue("$shown", shown.isEmpty())
+        assertFalse(player.playWhenReady)
+    }
+
+    /** Thư viện Cast chỉ được nạp khi mở bảng chọn, thường là giữa lúc đang phát. */
+    @Test fun castArrivesInTheMiddleOfASong() {
+        val phone = testExoPlayer()
+        val layer = SpeakerPlayer(phone)
+        layer.setMediaItems(tracks(1L..3L).map { it.toMediaItem() }, 1, 20_000)
+        layer.prepare()
+        layer.play()
+        waitUntil("playing") { layer.isPlaying }
+        val before = layer.currentPosition
+        val changes = mutableListOf<String>()
+        layer.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { changes += "playing $isPlaying" }
+            override fun onPlaybackStateChanged(playbackState: Int) { changes += "state $playbackState" }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) { changes += "item" }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { changes += "queue" }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { changes += "jump $reason ${old.positionMs} ${new.positionMs}" }
+        })
+        val cast = FakeCast(phone, layer.transfer)
+        layer.attach(cast)
+        idle()
+        assertEquals(emptyList<String>(), changes)
+        assertTrue(phone.isPlaying)
+        assertTrue(layer.currentPosition in before..before + 5_000)
+        cast.connect()
+        layer.serverChanged(BASE)
+        idle()
+        assertEquals("and the speaker works", listOf(2L, 3L), cast.speaker.loads.single().items.map(::songId))
+        layer.release()
+    }
+
+    @Test fun aSpeakerConnectedBeforeUsTakesOverToo() {
+        val phone = testExoPlayer()
+        val layer = SpeakerPlayer(phone)
+        layer.setMediaItems(tracks(1L..3L).map { it.toMediaItem() }, 1, 20_000)
+        layer.prepare()
+        waitUntil("ready") { layer.playbackState == Player.STATE_READY }
+        layer.play()
+        val cast = FakeCast(phone, layer.transfer, startsOnSpeaker = true)
+        layer.attach(cast)
+        layer.serverChanged(BASE)
+        idle()
+        assertTrue(layer.isCasting)
+        assertFalse(phone.playWhenReady)
+        val load = cast.speaker.loads.single()
+        assertEquals(listOf(2L, 3L), load.items.map(::songId))
+        assertTrue(load.play)
+        layer.release()
     }
 }

@@ -10,7 +10,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Nhận nhạc qua WiFi: mở server, theo dõi mạng, giữ WiFi không ngủ. App không tự kết nối ra ngoài. -->
+    <!-- Nhận nhạc qua WiFi: mở server, theo dõi mạng, giữ WiFi không ngủ. Phát ra loa Google cũng cần các quyền này.
+         Code của app không gọi ra internet. Thư viện Cast thì có thể gửi số liệu sử dụng cho Google sau khi mở bảng chọn thiết
+         bị, xem ghi chú 4.4. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

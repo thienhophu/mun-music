@@ -1,13 +1,21 @@
 package com.munmusic.app.playback
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -15,6 +23,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -22,6 +31,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -34,9 +44,11 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import com.munmusic.app.MainActivity
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
+import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +57,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -77,12 +95,23 @@ fun offloadPreferences(): AudioOffloadPreferences = AudioOffloadPreferences.Buil
     .setIsGaplessSupportRequired(true)
     .build()
 
+/** Thời gian Media3 cần để tự lên foreground sau khi đã có hàng chờ, gồm cả lúc nó chờ xem nút phát có được bấm đúp. */
+private const val SETTLE_MS = 1_000L
+
 /** Giữ trình phát chạy khi app không còn trên màn hình. Thông báo và foreground do Media3 lo. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var session: MediaLibrarySession? = null
     private var queue: QueueKeeper? = null
+    private var callback: SessionCallback? = null
+
+    /** [com.munmusic.app.library.Track.key] của các bài yêu thích. */
+    private var favorites = emptySet<String>()
+    private var buttons = emptyList<CommandButton>()
+
+    /** Đang giữ foreground thay cho Media3, xem [startEarly]. */
+    private var early: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -108,6 +137,8 @@ class PlaybackService : MediaLibraryService() {
         val skipper = BadTrackSkipper(player) { title, skipped ->
             val text = getString(if (skipped) R.string.track_skipped else R.string.track_failed, title)
             session?.setSessionExtras(PlaybackMessage(SystemClock.elapsedRealtimeNanos(), text).toExtras())
+            // Để xe cũng thấy. Chờ sang bài kế xong đã: khi trình phát còn lỗi thì Media3 chỉ gửi lỗi của trình phát.
+            if (skipped) Handler(Looper.getMainLooper()).post { session?.sendError(SessionError(SessionError.ERROR_IO, text)) }
         }
         player.addListener(skipper)
         exo.addAudioOffloadListener(skipper.offloadListener())
@@ -129,23 +160,30 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_note) },
         )
-        session = MediaLibrarySession.Builder(this, player, SessionCallback(scope, car, keeper))
+        val sessionCallback = SessionCallback(scope, car, keeper, container.collection)
+        callback = sessionCallback
+        buttons = controlButtons(this, player, favorites)
+        session = MediaLibrarySession.Builder(this, player, sessionCallback)
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
-            .setMediaButtonPreferences(modeButtons(this, player))
+            .setMediaButtonPreferences(buttons)
             .build()
         player.addListener(
             object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) {
-                    if (events.containsAny(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
-                        session?.setMediaButtonPreferences(modeButtons(this@PlaybackService, player))
-                    }
+                    if (events.containsAny(*BUTTON_EVENTS)) showButtons(player)
                 }
             },
         )
+        scope.launch(Dispatchers.Main) {
+            container.collection.favoriteKeys.collect {
+                favorites = it
+                showButtons(player)
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
@@ -154,9 +192,74 @@ class PlaybackService : MediaLibraryService() {
         return session
     }
 
+    /** Mỗi lần gửi là cả thông báo và màn hình xe vẽ lại, nên chỉ gửi khi có gì đổi. */
+    private fun showButtons(player: Player) {
+        val now = controlButtons(this, player, favorites)
+        if (now == buttons) return
+        buttons = now
+        session?.setMediaButtonPreferences(now)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null && isPlayButton(intent) && !isPlaybackOngoing) startEarly()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /**
+     * Nút phát từ xe hay tai nghe khởi động service với lời hứa sẽ lên foreground trong vài giây, không thì Android làm
+     * văng app. Media3 chỉ lên foreground khi nhạc bắt đầu, mà thư viện có thể cần tới 10 giây, hoặc không có gì để
+     * phát. Nên lên foreground ngay; Media3 dùng cùng số thông báo nên sẽ thay thông báo này bằng của nó.
+     */
+    private fun startEarly() {
+        try {
+            startForeground(
+                DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                loadingNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } catch (e: IllegalStateException) {
+            // Không phải khởi động từ nền theo lối được phép, nên cũng không có lời hứa nào.
+            Log.w("PlaybackService", "Could not start in the foreground", e)
+            return
+        }
+        early?.cancel()
+        early = scope.launch(Dispatchers.Main) {
+            delay(SETTLE_MS)
+            callback?.resuming?.first { it == 0 }
+            delay(SETTLE_MS)
+            if (!isPlaybackOngoing) leaveForeground()
+        }
+    }
+
+    /** Không phát được: không có bài nào, hoặc đang có cuộc gọi. */
+    private fun leaveForeground() {
+        val player = session?.player ?: return
+        if (player.mediaItemCount == 0) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            // Media3 vẫn để lại ý định phát; bài thêm vào sau này không được tự phát.
+            player.pause()
+            stopSelf()
+        } else {
+            stopForeground(STOP_FOREGROUND_DETACH)
+            triggerNotificationUpdate()
+        }
+    }
+
+    private fun loadingNotification(): Notification {
+        val channel = NotificationChannel(
+            DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID, getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW,
+        )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        return Notification.Builder(this, channel.id)
+            .setSmallIcon(R.drawable.ic_note)
+            .setContentTitle(getString(R.string.loading))
+            .build()
+    }
+
     override fun onDestroy() {
         queue?.save()
         queue = null
+        callback = null
         scope.cancel()
         session?.run {
             player.release()
@@ -167,17 +270,35 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
+/** Các nút mà [androidx.media3.session.MediaButtonReceiver] khởi động service vì chúng. */
+private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK)
+
+private fun isPlayButton(intent: Intent): Boolean =
+    intent.action == Intent.ACTION_MEDIA_BUTTON &&
+        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)?.keyCode in PLAY_KEYS
+
+private val BUTTON_EVENTS = intArrayOf(
+    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+    Player.EVENT_REPEAT_MODE_CHANGED,
+    Player.EVENT_MEDIA_ITEM_TRANSITION,
+    Player.EVENT_TIMELINE_CHANGED,
+)
+
 private const val SHUFFLE = "com.munmusic.app.SHUFFLE"
 private const val REPEAT = "com.munmusic.app.REPEAT"
+private const val FAVORITE = "com.munmusic.app.FAVORITE"
 
 /** Lệnh riêng, không dùng lệnh có sẵn của trình phát: màn hình xe chỉ hiện nút mang lệnh riêng. */
-private val MODE_COMMANDS = listOf(SHUFFLE, REPEAT).map { SessionCommand(it, Bundle.EMPTY) }
+private val BUTTON_COMMANDS = listOf(SHUFFLE, FAVORITE, REPEAT).associateWith { SessionCommand(it, Bundle.EMPTY) }
 
-/** Nút trộn bài và lặp lại trên xe và trong thông báo, vẽ theo trạng thái lúc này của [player]. */
+/**
+ * Nút trên xe và trong thông báo, vẽ theo trạng thái lúc này của [player]. Thông báo của Android 13 trở lên chỉ có chỗ cho
+ * hai nút đầu; trên xe các nút sau có thể nằm trong menu.
+ */
 @OptIn(UnstableApi::class)
-internal fun modeButtons(context: Context, player: Player): List<CommandButton> {
-    fun button(command: SessionCommand, icon: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
-        .setSessionCommand(command)
+internal fun controlButtons(context: Context, player: Player, favorites: Set<String>): List<CommandButton> {
+    fun button(command: String, icon: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
+        .setSessionCommand(BUTTON_COMMANDS.getValue(command))
         .setDisplayName(context.getString(name))
         .setSlots(slot, CommandButton.SLOT_OVERFLOW)
         .build()
@@ -192,9 +313,16 @@ internal fun modeButtons(context: Context, player: Player): List<CommandButton> 
         Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to R.string.repeat_mode_one
         else -> CommandButton.ICON_REPEAT_OFF to R.string.repeat_mode_off
     }
-    return listOf(
-        button(MODE_COMMANDS[0], shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY),
-        button(MODE_COMMANDS[1], repeat.first, repeat.second, CommandButton.SLOT_FORWARD_SECONDARY),
+    val current = player.currentMediaItem?.toTrack()
+    val favorite = if (current?.key in favorites) {
+        CommandButton.ICON_HEART_FILLED to R.string.favorite_on
+    } else {
+        CommandButton.ICON_HEART_UNFILLED to R.string.favorite_off
+    }
+    return listOfNotNull(
+        button(SHUFFLE, shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY),
+        current?.let { button(FAVORITE, favorite.first, favorite.second, CommandButton.SLOT_FORWARD_SECONDARY) },
+        button(REPEAT, repeat.first, repeat.second, CommandButton.SLOT_OVERFLOW),
     )
 }
 
@@ -204,8 +332,14 @@ internal class SessionCallback(
     private val scope: CoroutineScope,
     private val car: CarLibrary,
     private val queue: QueueKeeper,
+    private val collection: CollectionRepository,
     private val sendError: (MediaSession, ControllerInfo, SessionError) -> Unit = MediaSession::sendError,
 ) : MediaLibrarySession.Callback {
+
+    private val _resuming = MutableStateFlow(0)
+
+    /** Số yêu cầu phát tiếp chưa trả lời xong. */
+    val resuming: StateFlow<Int> = _resuming.asStateFlow()
 
     /** Mỗi danh sách đang có người theo dõi một job, để báo khi nội dung đổi. */
     private val watches = ConcurrentHashMap<String, Job>()
@@ -221,7 +355,7 @@ internal class SessionCallback(
             return MediaSession.ConnectionResult.reject()
         }
         val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-            .apply { MODE_COMMANDS.forEach(::add) }
+            .apply { BUTTON_COMMANDS.values.forEach(::add) }
             .build()
         val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
@@ -258,17 +392,49 @@ internal class SessionCallback(
         when (customCommand.customAction) {
             SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
             REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
+            FAVORITE -> return toggleFavorite(session, controller)
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
-    /** Trả ngay, không chờ thư viện: Media3 giữ luồng chính tới khi có câu trả lời này. */
+    private fun toggleFavorite(session: MediaSession, controller: ControllerInfo): ListenableFuture<SessionResult> {
+        val track = session.player.currentMediaItem?.toTrack()
+            ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+        return scope.future {
+            try {
+                collection.toggleFavorite(track)
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PlaybackService", "Could not change a favorite", e)
+                val error = car.changeFailed()
+                sendError(session, controller, error)
+                SessionResult(error)
+            }
+        }
+    }
+
+    /** Chạm một bài trong hàng chờ trên xe là muốn nghe nó, như trong app; Media3 chỉ chuyển bài, đang dừng thì vẫn dừng. */
+    override fun onPlayerInteractionFinished(session: MediaSession, controllerInfo: ControllerInfo, playerCommands: Player.Commands) {
+        if (playerCommands.contains(Player.COMMAND_SEEK_TO_MEDIA_ITEM) && isAndroidAuto(session, controllerInfo)) {
+            Util.handlePlayButtonAction(session.player)
+        }
+    }
+
+    /**
+     * Trả ngay, không chờ thư viện: Media3 giữ luồng chính tới khi có câu trả lời này. Android Auto hỏi câu này khi nối
+     * vào, nên đây là lúc đưa bài đang nghe dở lên màn hình xe.
+     */
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,
         browser: ControllerInfo,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(LibraryResult.ofItem(car.root, null))
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        if (isAndroidAuto(session, browser)) queue.showInCar()
+        return Futures.immediateFuture(LibraryResult.ofItem(car.root, LIST_STYLE))
+    }
 
     override fun onGetItem(
         session: MediaLibrarySession,
@@ -387,16 +553,23 @@ internal class SessionCallback(
         mediaSession: MediaSession,
         controller: ControllerInfo,
         isForPlayback: Boolean,
-    ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
-        val index = car.index() ?: refuse(mediaSession, controller, explain = isForPlayback)
+    ): ListenableFuture<MediaItemsWithStartPosition> = resume(mediaSession, controller, isForPlayback).also {
+        if (isForPlayback) {
+            _resuming.update { n -> n + 1 }
+            it.addListener({ _resuming.update { n -> n - 1 } }, MoreExecutors.directExecutor())
+        }
+    }
+
+    private fun resume(session: MediaSession, controller: ControllerInfo, isForPlayback: Boolean) = scope.future {
+        val index = car.index() ?: refuse(session, controller, explain = isForPlayback)
         val saved = queue.saved(index)
         if (!isForPlayback) {
             // Chỉ là hỏi bài nào sẽ phát, người dùng chưa bấm gì nên không báo lỗi.
             val next = saved?.let { it.items[it.index] }
-                ?: allSongs(mediaSession, controller, explain = false).first().toMediaItem()
+                ?: allSongs(session, controller, explain = false).first().toMediaItem()
             return@future MediaItemsWithStartPosition(listOf(next), 0, saved?.positionMs ?: C.TIME_UNSET)
         }
-        val items = saved?.items ?: allSongs(mediaSession, controller, explain = true).map { it.toMediaItem() }
+        val items = saved?.items ?: allSongs(session, controller, explain = true).map { it.toMediaItem() }
         withContext(Dispatchers.Main) { queue.resuming(saved) }
         MediaItemsWithStartPosition(items, saved?.index ?: 0, saved?.positionMs ?: C.TIME_UNSET)
     }
@@ -452,6 +625,14 @@ internal class SessionCallback(
         controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION && pageSize == Int.MAX_VALUE
 
     private companion object {
+        /** Mọi danh sách là hàng, không phải lưới. Tab, playlist và thư mục có icon vẽ nét nên cần chừa lề. */
+        val LIST_STYLE: LibraryParams = LibraryParams.Builder().setExtras(
+            Bundle().apply {
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM)
+            },
+        ).build()
+
         val NOT_FOR_OTHER_APPS = intArrayOf(
             Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,
             Player.COMMAND_SET_PLAYLIST_METADATA,

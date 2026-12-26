@@ -38,6 +38,9 @@ internal class QueueKeeper(
     private var modesChosen = false
     private var applying = false
 
+    /** Màn hình xe đang mở app, xem [showInCar]. */
+    private var inCar = false
+
     private var restoring: Job? = null
 
     init {
@@ -53,8 +56,24 @@ internal class QueueKeeper(
             // Bấm phát lúc không có gì để phát vẫn để lại ý định phát.
             player.pause()
             expect(queue)
-            // Không prepare: chưa ai bấm phát thì không mở file và không hiện thông báo.
+            // Không prepare khi chỉ có app: chưa ai bấm phát thì không mở file và không hiện thông báo.
             player.setMediaItems(queue.items, queue.index, queue.positionMs)
+            if (inCar) player.prepare()
+        }
+    }
+
+    /**
+     * Cho xe thấy bài đang nghe dở, tạm dừng. Phải prepare: khi trình phát chưa chuẩn bị, Media3 báo cho xe là không có
+     * gì để phát, và xe không mở màn hình đang phát.
+     */
+    fun showInCar() {
+        inCar = true
+        if (player.mediaItemCount == 0) {
+            restoreIfEmpty()
+        } else if (player.playbackState == Player.STATE_IDLE) {
+            // Dừng vì lỗi thì ý định phát vẫn còn, mà vừa nối xe không được tự phát.
+            player.pause()
+            player.prepare()
         }
     }
 

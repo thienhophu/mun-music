@@ -152,6 +152,10 @@ class CarLibrary(
         }
     }
 
+    /** Đổi yêu thích không ghi được vào database. */
+    @OptIn(UnstableApi::class)
+    fun changeFailed() = SessionError(SessionError.ERROR_IO, context.getString(R.string.collection_failed))
+
     /** Thư viện lúc này, hoặc null nếu chưa đọc xong trong thời gian cho phép. */
     suspend fun index(): LibraryIndex? = withTimeoutOrNull(waitMs) { library() }
 

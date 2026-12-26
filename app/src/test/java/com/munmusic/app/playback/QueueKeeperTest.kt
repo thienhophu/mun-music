@@ -52,7 +52,7 @@ class QueueKeeperTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val player = QueuePlayer(testExoPlayer())
         val keeper = QueueKeeper(player, store, library, scope)
-        val callback = SessionCallback(scope, testCarLibrary(library), keeper)
+        val callback = SessionCallback(scope, testCarLibrary(library), keeper, testCollection(library))
         val session = MediaLibrarySession.Builder(context, player, callback).setId("${running.size}").build()
         private val browsers = mutableListOf<MediaBrowser>()
 
@@ -319,7 +319,7 @@ class QueueKeeperTest {
                 { if (asked++ == 0) awaitCancellation() else library.value },
                 testCollection(library), context, library, waitMs = 50,
             )
-            val answer = SessionCallback(appScope, slow, keeper).onPlaybackResumption(session, car, isForPlayback)
+            val answer = SessionCallback(appScope, slow, keeper, testCollection(library)).onPlaybackResumption(session, car, isForPlayback)
             waitUntil("an answer") { answer.isDone }
             assertThrows(ExecutionException::class.java) { answer.get() }
         }

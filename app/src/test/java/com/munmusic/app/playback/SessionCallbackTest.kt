@@ -58,7 +58,7 @@ class SessionCallbackTest {
     private val collection = CollectionRepository(db, library)
     private val player = QueuePlayer(testExoPlayer())
     private val errors = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
-    private val callback = SessionCallback(scope, testCarLibrary(library, db), testQueueKeeper(player, library, scope)) { session, controller, error ->
+    private val callback = SessionCallback(scope, testCarLibrary(library, db), testQueueKeeper(player, library, scope), collection) { session, controller, error ->
         errors += controller.packageName to error.message
         session.sendError(controller, error)
     }
@@ -347,9 +347,10 @@ class SessionCallbackTest {
     }
 
     @Test fun shuffleAndRepeatButtonsFollowThePlayer() {
-        fun icons() = modeButtons(context, player).map { it.icon }
+        fun buttons() = controlButtons(context, player, emptySet())
+        fun icons() = buttons().map { it.icon }
         assertEquals(listOf(CommandButton.ICON_SHUFFLE_OFF, CommandButton.ICON_REPEAT_OFF), icons())
-        val (shuffle, repeat) = modeButtons(context, player).map { it.sessionCommand!! }
+        val (shuffle, repeat) = buttons().map { it.sessionCommand!! }
         fun press(command: SessionCommand) =
             assertEquals(SessionResult.RESULT_SUCCESS, browser.sendCustomCommand(command, Bundle.EMPTY).result().resultCode)
         press(shuffle)
@@ -359,7 +360,7 @@ class SessionCallbackTest {
         press(repeat)
         assertEquals(listOf(CommandButton.ICON_SHUFFLE_OFF, CommandButton.ICON_REPEAT_ONE), icons())
         assertEquals(
-            listOf("Shuffle off", "Repeat this song"), modeButtons(context, player).map { it.displayName.toString() },
+            listOf("Shuffle off", "Repeat this song"), buttons().map { it.displayName.toString() },
         )
         press(repeat)
         assertEquals(Player.REPEAT_MODE_OFF, player.repeatMode)
@@ -367,5 +368,17 @@ class SessionCallbackTest {
         assertNull(SessionError.getErrorCodeName(unknown.result().resultCode).takeIf { it.isEmpty() })
         assertTrue(unknown.result().resultCode < 0)
         assertFalse(player.shuffleModeEnabled)
+    }
+
+    @Test fun aFavoriteThatCannotBeSavedIsExplained() {
+        val car = controller(stranger, trusted = false, name = auto)
+        val heart = SessionCommand("com.munmusic.app.FAVORITE", Bundle.EMPTY)
+        val nothing = callback.onCustomCommand(session, car, heart, Bundle.EMPTY).result()
+        assertEquals("nothing is playing", SessionError.ERROR_INVALID_STATE, nothing.resultCode)
+        player.setMediaItem(track(1).toMediaItem())
+        assertEquals(SessionResult.RESULT_SUCCESS, callback.onCustomCommand(session, car, heart, Bundle.EMPTY).result().resultCode)
+        db.openHelper.writableDatabase.execSQL("DROP TABLE favorites")
+        assertEquals(SessionError.ERROR_IO, callback.onCustomCommand(session, car, heart, Bundle.EMPTY).result().resultCode)
+        assertEquals(listOf(auto to "Couldn't save the change"), errors.toList())
     }
 }

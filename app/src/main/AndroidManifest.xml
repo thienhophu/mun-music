@@ -50,6 +50,15 @@
             </intent-filter>
         </service>
 
+        <!-- Nút phát trên xe, tai nghe và thẻ nghe tiếp của Android đánh thức service đã tắt. exported theo tài liệu Media3. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />

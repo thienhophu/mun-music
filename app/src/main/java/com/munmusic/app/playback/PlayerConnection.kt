@@ -235,11 +235,6 @@ class PlayerConnection(
     /** Chỉ xóa đúng [message] đã hiện: thông báo mới hơn tới trong lúc đó vẫn chờ hiện. */
     fun messageShown(message: String) = _state.update { if (it.message == message) it.copy(message = null) else it }
 
-    /** Trình phát dừng hẳn sau khi cả hàng chờ lỗi; chọn bài khác thì phải chuẩn bị lại. */
-    private fun Player.prepareIfStopped() {
-        if (playbackState == Player.STATE_IDLE && mediaItemCount > 0) prepare()
-    }
-
     private fun readMessage(extras: Bundle) {
         val message = PlaybackMessage.from(extras) ?: return
         if (message.id <= lastMessageId) return

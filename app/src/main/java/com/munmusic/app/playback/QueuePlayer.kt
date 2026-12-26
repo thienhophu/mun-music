@@ -7,6 +7,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.random.Random
 
 /** Vị trí các bài theo thứ tự sẽ phát, từ đầu tới cuối hàng chờ. */
@@ -26,10 +27,60 @@ internal fun Timeline.playOrder(shuffle: Boolean): List<Int> = buildList(windowC
  * - Thêm bài có vị trí: phát ngay sau bài đứng trước nó trong danh sách.
  * - Thêm bài không vị trí: phát cuối cùng.
  * - Nạp lại hàng chờ đã lưu: giữ thứ tự trộn cũ, xem [keepOrder].
+ *
+ * Nút bài sau và bài trước trên xe, tai nghe và thông báo luôn được nhận khi có hàng chờ, xem [seekToNext].
  */
 @UnstableApi
 class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Random.Default) : ForwardingPlayer(exo) {
     private var kept: Pair<List<MediaItem>, List<Int>>? = null
+
+    /** Nơi nghe đăng ký qua lớp này. */
+    private val listeners = CopyOnWriteArraySet<Player.Listener>()
+
+    /** ExoPlayer báo danh sách lệnh của riêng nó, thiếu nút bài sau ở bài cuối. Đứng sau cùng để báo lại cho đúng. */
+    private val corrector = object : Player.Listener {
+        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+            val all = getAvailableCommands()
+            if (all != availableCommands) listeners.forEach { it.onAvailableCommandsChanged(all) }
+        }
+    }
+
+    override fun addListener(listener: Player.Listener) {
+        exo.removeListener(corrector)
+        super.addListener(listener)
+        listeners += listener
+        exo.addListener(corrector)
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        super.removeListener(listener)
+        listeners -= listener
+    }
+
+    override fun getAvailableCommands(): Player.Commands =
+        super.getAvailableCommands().buildUpon().addIf(Player.COMMAND_SEEK_TO_NEXT, mediaItemCount > 0).build()
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        super.isCommandAvailable(command) || (command == Player.COMMAND_SEEK_TO_NEXT && mediaItemCount > 0)
+
+    /**
+     * Ở bài cuối, không lặp lại, thì về bài đầu theo thứ tự phát. ExoPlayer bỏ qua lệnh này và báo là không có nút, nên
+     * trên xe nút biến mất hoặc bấm không có gì xảy ra.
+     */
+    override fun seekToNext() {
+        if (hasNextMediaItem() || mediaItemCount == 0) {
+            super.seekToNext()
+        } else {
+            seekToDefaultPosition(currentTimeline.getFirstWindowIndex(shuffleModeEnabled))
+        }
+        prepareIfStopped()
+    }
+
+    /** Đã nghe quá 3 giây, hoặc đang ở bài đầu, thì về đầu bài: ExoPlayer đã làm sẵn. */
+    override fun seekToPrevious() {
+        super.seekToPrevious()
+        prepareIfStopped()
+    }
 
     override fun setShuffleModeEnabled(enabled: Boolean) {
         if (enabled && !shuffleModeEnabled) shuffleAfterCurrent()
@@ -87,4 +138,9 @@ class QueuePlayer(private val exo: ExoPlayer, private val random: Random = Rando
 
     private fun setOrder(order: List<Int>) =
         exo.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), random.nextLong()))
+}
+
+/** Trình phát dừng hẳn sau khi cả hàng chờ lỗi, hoặc hàng chờ vừa nạp chưa mở file; chọn bài khác thì phải chuẩn bị. */
+internal fun Player.prepareIfStopped() {
+    if (playbackState == Player.STATE_IDLE && mediaItemCount > 0) prepare()
 }

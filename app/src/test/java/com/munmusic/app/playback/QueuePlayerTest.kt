@@ -5,7 +5,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -99,5 +101,63 @@ class QueuePlayerTest {
         player.shuffleModeEnabled = true
         player.addMediaItem(items(1L..1L).single())
         assertEquals(listOf("1"), plays())
+    }
+
+    @Test fun theNextButtonAtTheEndGoesBackToTheFirstTrack() {
+        player.setMediaItems(items(1L..5L), 4, 0)
+        player.seekToNext()
+        assertEquals("1", player.currentMediaItem?.mediaId)
+        player.shuffleModeEnabled = true
+        val order = plays()
+        repeat(4) { player.seekToNext() }
+        assertEquals(order.last(), player.currentMediaItem?.mediaId)
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.seekToNext()
+        assertEquals("first in the shuffled order", order.first(), player.currentMediaItem?.mediaId)
+        // Nút trong app vẫn dừng ở bài cuối như trước.
+        repeat(9) { player.seekToNextMediaItem() }
+        assertEquals(order.last(), player.currentMediaItem?.mediaId)
+    }
+
+    @Test fun thePreviousButtonRestartsATrackAfterThreeSeconds() {
+        player.setMediaItems(items(1L..3L), 1, 3_500)
+        player.seekToPrevious()
+        assertEquals("2" to 0L, player.currentMediaItem?.mediaId to player.currentPosition)
+        player.seekToPrevious()
+        assertEquals("1" to 0L, player.currentMediaItem?.mediaId to player.currentPosition)
+        player.seekTo(2_000)
+        player.seekToPrevious()
+        assertEquals("nothing before the first", "1" to 0L, player.currentMediaItem?.mediaId to player.currentPosition)
+    }
+
+    /** Media3 gửi cho các nơi nối vào đúng danh sách lệnh nhận được ở đây, không hỏi lại trình phát. */
+    @Test fun listenersAreToldTheNextButtonStays() {
+        val told = mutableListOf<Boolean>()
+        val listener = object : Player.Listener {
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                told += availableCommands.contains(Player.COMMAND_SEEK_TO_NEXT)
+            }
+        }
+        player.addListener(listener)
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        player.setMediaItems(items(1L..2L), 0, 0)
+        player.seekToNextMediaItem()
+        assertTrue(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(told.last())
+        player.clearMediaItems()
+        assertFalse(told.last())
+        assertFalse(player.availableCommands.contains(Player.COMMAND_SEEK_TO_NEXT))
+        player.removeListener(listener)
+        val before = told.size
+        player.setMediaItems(items(1L..1L))
+        assertEquals(before, told.size)
+    }
+
+    @Test fun theButtonsPrepareAQueueThatHasNotBeenOpened() {
+        player.setMediaItems(items(1L..3L))
+        assertEquals(Player.STATE_IDLE, player.playbackState)
+        player.seekToNext()
+        assertEquals(Player.STATE_BUFFERING, player.playbackState)
+        assertFalse(player.playWhenReady)
     }
 }

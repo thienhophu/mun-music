@@ -42,6 +42,7 @@ Chưa thử với loa thật.
 
 - Điện thoại phải ở trong WiFi suốt lúc nghe, vì loa tải nhạc từ nó. Loa tắt hoặc mất WiFi thì nhạc tạm dừng, không tự phát ra loa ngoài.
 - Nhạc đi tới loa không mã hóa: chỉ dùng loa trong WiFi bạn tin.
+- Thư viện Cast của Google có thể gửi số liệu sử dụng ẩn danh cho Google và không có cách tắt, xem [trang của Google](https://developers.google.com/cast/docs/android_sender/data_disclosure). App chỉ nạp nó khi bạn mở bảng chọn thiết bị; không mở thì không có gì được gửi.
 
 ## Dùng trên xe với Android Auto
 

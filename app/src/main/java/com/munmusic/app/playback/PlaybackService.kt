@@ -86,6 +86,7 @@ class PlaybackService : MediaLibraryService() {
             session?.setSessionExtras(PlaybackMessage(SystemClock.elapsedRealtimeNanos(), text).toExtras())
         }
         player.addListener(skipper)
+        exo.addAudioOffloadListener(skipper.offloadListener())
         exo.addAnalyticsListener(
             object : AnalyticsListener {
                 override fun onAudioPositionAdvancing(

@@ -74,6 +74,29 @@ class BadTrackSkipperTest {
         assertEquals("still skips instead of giving up", "Song 1" to true, reports[1])
     }
 
+    /** Dưới offload, chip đầy bộ đệm có thể tới trước khi vị trí phát nhích lên. */
+    @Test fun countRestartsWhenTheAudioChipHasTakenTheTrack() {
+        missing += "1"
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        play(1L..2L)
+        waitUntil("track 2 ready") { player.playbackState == Player.STATE_READY }
+        skipper.offloadListener().onSleepingForOffloadChanged(true)
+        player.seekTo(0, 0)
+        waitUntil("fails again") { reports.size == 2 }
+        assertEquals("Song 1" to true, reports[1])
+    }
+
+    @Test fun wakingFromOffloadSleepDoesNotRestartTheCount() {
+        missing += "1"
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        play(1L..2L)
+        waitUntil("track 2 ready") { player.playbackState == Player.STATE_READY }
+        skipper.offloadListener().onSleepingForOffloadChanged(false)
+        player.seekTo(0, 0)
+        waitUntil("fails again") { reports.size == 2 }
+        assertEquals("Song 1" to false, reports[1])
+    }
+
     @Test fun startingAnotherQueueRestartsTheCount() {
         missing += (1..200).map { "$it" }
         play(1L..200L)

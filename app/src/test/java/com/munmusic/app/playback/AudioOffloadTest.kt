@@ -1,5 +1,6 @@
 package com.munmusic.app.playback
 
+import android.os.Bundle
 import android.os.Process
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
@@ -29,7 +30,7 @@ class AudioOffloadTest {
         val service = Robolectric.buildService(PlaybackService::class.java).create()
         val controller = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
             "com.munmusic.app", /* pid = */ 1, Process.myUid(), /* libraryVersion = */ 0, /* interfaceVersion = */ 0,
-            /* trusted = */ true, android.os.Bundle.EMPTY, /* isPackageNameVerified = */ true,
+            /* trusted = */ true, Bundle.EMPTY, /* isPackageNameVerified = */ true,
         )
         try {
             val player = service.get().onGetSession(controller)!!.player

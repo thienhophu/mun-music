@@ -64,9 +64,15 @@ class CollectionRepository(
         keys.mapNotNull(index::trackByKey)
     }.distinctUntilChanged().flowOn(Dispatchers.Default).guarded(Read.Favorites, emptyList())
 
-    /** Kể cả bài đang ẩn: nút tim của bài đang phát phải đúng khi file vừa rời thư viện. */
-    val favoriteKeys: Flow<Set<String>> =
-        dao.favoriteKeys().map { it.toSet() }.guarded(Read.FavoriteKeys, emptySet())
+    /**
+     * Kể cả bài đang ẩn: nút tim của bài đang phát phải đúng khi file vừa rời thư viện. null là đọc không được, khác với
+     * không có bài yêu thích nào.
+     */
+    val knownFavoriteKeys: Flow<Set<String>?> =
+        dao.favoriteKeys().map<_, Set<String>?> { it.toSet() }.guarded(Read.FavoriteKeys, null)
+
+    /** Như [knownFavoriteKeys], đọc không được thì trống. */
+    val favoriteKeys: Flow<Set<String>> = knownFavoriteKeys.map { it.orEmpty() }
 
     fun entriesOf(playlistId: Long): Flow<List<PlaylistEntry>> =
         combine(dao.observeRows(playlistId), library) { rows, index -> visible(rows, index) }

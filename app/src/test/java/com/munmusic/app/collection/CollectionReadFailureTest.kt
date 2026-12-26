@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,7 @@ class CollectionReadFailureTest {
         assertEquals(emptyList<PlaylistInfo>(), playlists.first())
         assertEquals(emptyList<Any>(), favorites.first())
         assertEquals(emptySet<String>(), favoriteKeys.first())
+        assertNull("unknown is not empty", knownFavoriteKeys.first())
         assertEquals(emptyList<PlaylistEntry>(), entriesOf(1).first())
         assertEquals(Read.entries.toSet(), readFailures.value)
     }

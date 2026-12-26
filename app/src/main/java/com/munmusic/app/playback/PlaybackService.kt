@@ -106,8 +106,8 @@ class PlaybackService : MediaLibraryService() {
     private var queue: QueueKeeper? = null
     private var callback: SessionCallback? = null
 
-    /** [com.munmusic.app.library.Track.key] của các bài yêu thích. */
-    private var favorites = emptySet<String>()
+    /** [com.munmusic.app.library.Track.key] của các bài yêu thích; null khi database chưa trả lời hoặc đọc không được. */
+    private var favorites: Set<String>? = null
     private var buttons = emptyList<CommandButton>()
 
     /** Đang giữ foreground thay cho Media3, xem [startEarly]. */
@@ -179,7 +179,7 @@ class PlaybackService : MediaLibraryService() {
             },
         )
         scope.launch(Dispatchers.Main) {
-            container.collection.favoriteKeys.collect {
+            container.collection.knownFavoriteKeys.collect {
                 favorites = it
                 showButtons(player)
             }
@@ -201,7 +201,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent != null && isPlayButton(intent) && !isPlaybackOngoing) startEarly()
+        // Không hỏi isPlaybackOngoing: Media3 không bao giờ đổi nó về false, kể cả khi service đã rời foreground.
+        if (intent != null && isPlayButton(intent)) startEarly()
         return super.onStartCommand(intent, flags, startId)
     }
 
@@ -227,8 +228,29 @@ class PlaybackService : MediaLibraryService() {
             delay(SETTLE_MS)
             callback?.resuming?.first { it == 0 }
             delay(SETTLE_MS)
-            if (!isPlaybackOngoing) leaveForeground()
+            while (session?.player?.isStartedByUser() == true) {
+                triggerNotificationUpdate()
+                delay(SETTLE_MS)
+            }
+            early = null
+            leaveForeground()
         }
+        // Media3 đang giữ foreground sẵn thì trả lại ngay thông báo của bài đang phát.
+        triggerNotificationUpdate()
+    }
+
+    /**
+     * Khi [startEarly] đang giữ foreground thì bỏ qua các lần cập nhật không cần foreground: Media3 sẽ rời foreground vì
+     * chưa thấy hàng chờ, rồi phải xin lại từ nền, và Android 12 trở lên có thể từ chối. Lần đầu nó cần foreground là nó
+     * nhận lấy việc này. Không dùng onUpdateNotification: sau lần gọi super đầu tiên Media3 luôn tự cập nhật.
+     */
+    override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
+        if (early != null) {
+            if (!startInForegroundRequired || session.player.mediaItemCount == 0) return Futures.immediateVoidFuture()
+            early?.cancel()
+            early = null
+        }
+        return super.onUpdateNotificationAsync(session, startInForegroundRequired)
     }
 
     /** Không phát được: không có bài nào, hoặc đang có cuộc gọi. */
@@ -240,7 +262,7 @@ class PlaybackService : MediaLibraryService() {
             player.pause()
             stopSelf()
         } else {
-            stopForeground(STOP_FOREGROUND_DETACH)
+            // Media3 thay "Loading" bằng bài đang tạm dừng và tự rời foreground.
             triggerNotificationUpdate()
         }
     }
@@ -270,6 +292,10 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
+/** Đang phát hoặc sắp phát: lúc Media3 cần foreground. */
+private fun Player.isStartedByUser() =
+    playWhenReady && (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
+
 /** Các nút mà [androidx.media3.session.MediaButtonReceiver] khởi động service vì chúng. */
 private val PLAY_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK)
 
@@ -293,10 +319,10 @@ private val BUTTON_COMMANDS = listOf(SHUFFLE, FAVORITE, REPEAT).associateWith { 
 
 /**
  * Nút trên xe và trong thông báo, vẽ theo trạng thái lúc này của [player]. Thông báo của Android 13 trở lên chỉ có chỗ cho
- * hai nút đầu; trên xe các nút sau có thể nằm trong menu.
+ * hai nút đầu; trên xe các nút sau có thể nằm trong menu. Không có trái tim khi [favorites] là null: nút phải nói đúng sự thật.
  */
 @OptIn(UnstableApi::class)
-internal fun controlButtons(context: Context, player: Player, favorites: Set<String>): List<CommandButton> {
+internal fun controlButtons(context: Context, player: Player, favorites: Set<String>?): List<CommandButton> {
     fun button(command: String, icon: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
         .setSessionCommand(BUTTON_COMMANDS.getValue(command))
         .setDisplayName(context.getString(name))
@@ -314,14 +340,14 @@ internal fun controlButtons(context: Context, player: Player, favorites: Set<Str
         else -> CommandButton.ICON_REPEAT_OFF to R.string.repeat_mode_off
     }
     val current = player.currentMediaItem?.toTrack()
-    val favorite = if (current?.key in favorites) {
+    val favorite = if (favorites != null && current?.key in favorites) {
         CommandButton.ICON_HEART_FILLED to R.string.favorite_on
     } else {
         CommandButton.ICON_HEART_UNFILLED to R.string.favorite_off
     }
     return listOfNotNull(
         button(SHUFFLE, shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY),
-        current?.let { button(FAVORITE, favorite.first, favorite.second, CommandButton.SLOT_FORWARD_SECONDARY) },
+        current?.takeIf { favorites != null }?.let { button(FAVORITE, favorite.first, favorite.second, CommandButton.SLOT_FORWARD_SECONDARY) },
         button(REPEAT, repeat.first, repeat.second, CommandButton.SLOT_OVERFLOW),
     )
 }

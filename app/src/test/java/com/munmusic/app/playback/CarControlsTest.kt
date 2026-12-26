@@ -2,6 +2,7 @@ package com.munmusic.app.playback
 
 import android.Manifest
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.media.browse.MediaBrowser as PlatformBrowser
 import android.os.Bundle
+import android.os.Looper
 import android.os.Process
 import android.service.media.MediaBrowserService
 import android.view.KeyEvent
@@ -27,8 +29,11 @@ import androidx.media3.session.legacy.PlaybackStateCompat
 import com.munmusic.app.FakeMedia
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.silentWav
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,6 +50,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBinder
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 private const val AUTO = "com.google.android.projection.gearhead"
 private const val SYSTEM_UI = "com.android.systemui"
@@ -94,13 +101,19 @@ class CarControlsTest {
     private fun items(ids: IntRange) = ids.map { MediaItem.Builder().setMediaId("$it").build() }
 
     /** Người dùng nghe dở bài 3 trong 5 bài, rồi Android tắt service. */
-    private fun leaveASavedQueue() {
+    private fun leaveASavedQueue(repeat: Int = Player.REPEAT_MODE_OFF) {
         start().session.player.run {
+            repeatMode = repeat
             setMediaItems(app.container.library.index.value.tracks.sortedBy { it.id }.map { it.toMediaItem() }, 2, 61_000)
         }
         service!!.destroy()
         service = null
     }
+
+    /** Đặt false thì thư viện như đang quét dở. */
+    @Suppress("UNCHECKED_CAST")
+    private fun libraryLoaded() = app.container.library.javaClass.getDeclaredField("_loaded")
+        .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
 
     /** Nối vào service bằng MediaBrowser của Android, dưới tên app [by]. */
     private fun browse(service: PlaybackService, by: String, hints: Bundle? = null): PlatformBrowser? {
@@ -240,8 +253,7 @@ class CarControlsTest {
 
     @Test fun aSlowLibraryKeepsTheServiceInTheForeground() {
         leaveASavedQueue()
-        val loaded = app.container.library.javaClass.getDeclaredField("_loaded").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST") val gate = loaded.get(app.container.library) as MutableStateFlow<Boolean>
+        val gate = libraryLoaded()
         gate.value = false
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         settle()
@@ -250,6 +262,102 @@ class CarControlsTest {
         assertFalse(shadowOf(woken).isStoppedBySelf)
         gate.value = true
         waitUntil("playing") { woken.session.player.run { playWhenReady && currentMediaItem?.mediaId == "3" } }
+    }
+
+    /** Như [waitUntil] nhưng chạy từng việc một, và không lúc nào service được rời foreground, dù chỉ thoáng qua. */
+    private fun PlaybackService.staysInForegroundUntil(what: String, condition: () -> Boolean) {
+        val main = shadowOf(Looper.getMainLooper())
+        val end = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            assertTrue("timed out waiting for: $what", System.currentTimeMillis() < end)
+            while (!main.isIdle) {
+                main.runOneTask()
+                assertFalse("left the foreground before: $what", shadowOf(this).isForegroundStopped)
+            }
+            ShadowSystemClock.advanceBy(Duration.ofMillis(10))
+            Thread.sleep(5)
+        }
+    }
+
+    private val PlaybackService.title get() = foreground?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+
+    /** Mất foreground giữa chừng thì phải xin lại từ nền, và Android 12 trở lên có thể từ chối. */
+    @Test fun theForegroundIsKeptUntilTheSavedQueuePlays() {
+        leaveASavedQueue(Player.REPEAT_MODE_ALL)
+        val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
+        woken.staysInForegroundUntil("the song's notification") { woken.title?.startsWith("Song") == true }
+        assertEquals(Player.REPEAT_MODE_ALL, woken.session.player.repeatMode)
+        assertTrue(woken.session.player.playWhenReady)
+        val end = System.currentTimeMillis() + 1_500
+        woken.staysInForegroundUntil("time passed") { System.currentTimeMillis() > end }
+    }
+
+    @Test fun aSlowLibraryKeepsTheForegroundUntilPlayback() {
+        leaveASavedQueue(Player.REPEAT_MODE_ALL)
+        val gate = libraryLoaded()
+        gate.value = false
+        val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
+        val end = System.currentTimeMillis() + 1_500
+        woken.staysInForegroundUntil("time passed") { System.currentTimeMillis() > end }
+        assertEquals("Loading", woken.title)
+        gate.value = true
+        woken.staysInForegroundUntil("the song's notification") { woken.title?.startsWith("Song") == true }
+        assertTrue(woken.session.player.playWhenReady)
+    }
+
+    /** Media3 nhớ mãi là đã từng lên foreground, kể cả sau khi đã rời. */
+    @Test fun aServiceThatLeftTheForegroundReturnsToItWhenWoken() {
+        val service = start()
+        service.setForegroundServiceTimeoutMs(0)
+        service.car()
+        val player = service.session.player
+        player.setMediaItems(app.container.library.index.value.tracks.map { it.toMediaItem() })
+        player.prepare()
+        player.play()
+        waitUntil("in the foreground") { service.foreground != null }
+        player.pause()
+        waitUntil("left it") { shadowOf(service).isForegroundStopped }
+
+        // Đang có cuộc gọi: mất quyền phát, và xin lại thì bị từ chối.
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        val request = audio.lastAudioFocusRequest.audioFocusRequest
+        val listener = request.javaClass.getDeclaredField("mFocusListener").apply { isAccessible = true }.get(request)
+        (listener as AudioManager.OnAudioFocusChangeListener).onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        settle()
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        service.onStartCommand(key(KeyEvent.KEYCODE_MEDIA_PLAY), 0, 2)
+        assertFalse("the promise to Android is kept at once", shadowOf(service).isForegroundStopped)
+        waitUntil("left it again") { shadowOf(service).isForegroundStopped }
+        assertFalse(player.playWhenReady)
+        assertEquals(5, player.mediaItemCount)
+        val left = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertTrue("no Loading left behind", left.extras.getCharSequence(Notification.EXTRA_TITLE).toString().startsWith("Song"))
+    }
+
+    /** Database chưa trả lời thì chưa biết bài có được yêu thích không; trái tim rỗng lúc đó sẽ làm người lái bấm nhầm thành bỏ. */
+    @Test fun noHeartUntilTheFavoritesAreKnown() {
+        val collection = app.container.collection
+        runBlocking { collection.toggleFavorite(app.container.library.index.value.tracks.first { it.title == "Song 1" }) }
+        val answered = MutableStateFlow(false)
+        collection.javaClass.declaredFields.filter { it.name.endsWith("avoriteKeys") }.forEach { field ->
+            field.isAccessible = true
+            val real = field.get(collection) as Flow<*>
+            field.set(
+                collection,
+                flow {
+                    answered.first { it }
+                    emitAll(real)
+                },
+            )
+        }
+        val service = start()
+        val car = service.car()
+        service.session.player.setMediaItems(app.container.library.index.value.tracks.sortedBy { it.id }.map { it.toMediaItem() })
+        waitUntil("the queue") { car.state?.let { car.can(PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM) } == true }
+        settle()
+        assertEquals(listOf("Shuffle off", "Repeat off"), car.buttons)
+        answered.value = true
+        waitUntil("a full heart") { car.buttons == listOf("Shuffle off", "In favorites", "Repeat off") }
     }
 
     /** Để việc còn đang chờ, nếu có, kịp chạy. */

@@ -411,10 +411,15 @@ function addItem(path, file) {
   const item = {
     index: items.length, path, file,
     name: path.slice(cut + 1), folder: path.slice(0, Math.max(cut, 0)),
-    size: file ? file.size : 0, sent: 0, state: '', message: '',
+    size: file ? file.size : 0, sent: 0, state: '', message: '', id: randomId(),
   };
   items.push(item);
   return item;
+}
+
+/** Mã của một file, giữ nguyên khi gửi lại để điện thoại không lưu hai lần. crypto.randomUUID không có trên trang HTTP. */
+function randomId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function skip(reason, path, file) {
@@ -594,11 +599,7 @@ async function sendOne(item) {
     if (answer.status !== 503) break;
     setState(item, 'waiting');
   }
-  if (answer.status === 201) {
-    item.file = null;
-    setState(item, 'done', answer.text && answer.text !== item.name ? `Saved as ${answer.text}` : '');
-    return;
-  }
+  if (answer.status === 201) return setDone(item, answer.text);
   if (answer.status === 401) {
     // Server từ chối trước khi lưu, dù trình duyệt có khi đã gửi hết file rồi mới đọc câu trả lời.
     putBack(item);
@@ -606,20 +607,34 @@ async function sendOne(item) {
   }
   if (answer.status) return setState(item, 'failed', answer.text || 'The phone couldn\'t save this file. Try again.');
 
-  // Không có câu trả lời. Đã gửi hết byte thì có thể điện thoại đã lưu xong: để người dùng quyết định, đừng tự gửi lại.
+  // Không có câu trả lời: hỏi điện thoại đã lưu file này chưa. Không hỏi được mà đã gửi hết byte thì có thể đã lưu xong.
   const allSent = item.sent >= item.size;
+  const phone = answer.phone ?? await checkPhone();
+  const saved = phone === 'ok' ? await savedName(item) : '';
+  if (saved) return setDone(item, saved);
   if (allSent) {
     setState(item, 'failed', 'The connection was lost. This file may already be on your phone.');
   } else if (!answer.phone && !await canRead(item.file)) {
     return setState(item, 'failed', 'This computer can\'t read the file. It may have been moved or changed.');
   }
-  const phone = answer.phone ?? await checkPhone();
   if (phone !== 'ok') {
     if (!allSent) putBack(item);
     return stopFor(phone);
   }
   // File lớn bị từ chối thường chỉ hiện thành lỗi mạng; lý do hay gặp nhất là điện thoại hết chỗ.
   if (!allSent) setState(item, 'failed', 'The phone refused this file. Check that it has enough free space.');
+}
+
+function setDone(item, name) {
+  item.file = null;
+  setState(item, 'done', name && name !== item.name ? `Saved as ${name}` : '');
+}
+
+/** Tên file trên điện thoại nếu lần gửi trước đã lưu xong, hoặc chuỗi rỗng. Không gửi lại nội dung. */
+async function savedName(item) {
+  const { status, text } = await request('GET', `${target(item.path)}&size=${item.size}`, null, CHECK_TIMEOUT_MS,
+    { 'X-Session': token, 'X-Upload-Id': item.id });
+  return status === 200 ? text : '';
 }
 
 /** Trả file về đầu hàng chờ để gửi lại từ đầu. */
@@ -687,6 +702,7 @@ function upload(item) {
     xhr.onloadend = () => finish({ status: xhr.status, text: xhr.responseText.trim() });
     xhr.open('PUT', target(item.path));
     xhr.setRequestHeader('X-Session', token);
+    xhr.setRequestHeader('X-Upload-Id', item.id);
     watch();
     xhr.send(item.file);
   });

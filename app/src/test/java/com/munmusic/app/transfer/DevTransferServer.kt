@@ -20,8 +20,8 @@ import kotlin.time.TimeSource
  * Mọi file nằm trong `app/build`: nhạc nhận được ở `dev-uploads`, tạo file `dev-stop` để tắt, ghi một lệnh vào
  * `dev-command` để giả sự cố:
  * - `normal`, `slow` (ghi chậm), `hang` (ngừng ghi), `refuse` (lỗi lưu), `full` (hết chỗ): cách lưu file từ lúc đó;
- * - `lose-reply`: file kế tiếp được lưu xong nhưng câu trả lời bị mất, `lose-replies`: mọi file cho tới khi `normal`; hai lệnh
- *   này chỉ có tác dụng khi mở trang qua cổng "lossy";
+ * - `lose-reply`: file kế tiếp được lưu xong nhưng câu trả lời bị mất, `lose-replies`: mọi file cho tới khi `normal`,
+ *   `lose-everything`: mất mọi câu trả lời, như rớt WiFi; ba lệnh này chỉ có tác dụng khi mở trang qua cổng "lossy";
  * - `off`: tắt server như bấm dừng trên điện thoại; `on`: bật lại với PIN và phiên cũ; `new-pin`: bật lại với PIN mới.
  *
  * `on` và `new-pin` đọc lại trang web, nên sửa trang xong không cần chạy lại Gradle.
@@ -33,7 +33,7 @@ class DevTransferServer {
     private val sink = DevSink(File(build, "dev-uploads"))
     private var auth = newAuth()
     private var server: TransferServer? = null
-    private val proxy = LossyProxy()
+    private lateinit var proxy: LossyProxy
 
     @Test fun serveUntilStopped() {
         assumeTrue(System.getenv("MUN_DEV_SERVER") == "1")
@@ -41,6 +41,7 @@ class DevTransferServer {
         commandFile.delete()
         sink.root.deleteRecursively()
         val started = TimeSource.Monotonic.markNow()
+        proxy = LossyProxy()
         try {
             open()
             println("Lossy: http://127.0.0.1:${proxy.port}")
@@ -68,9 +69,11 @@ class DevTransferServer {
             "normal", "slow", "hang", "refuse", "full" -> {
                 sink.mode = command
                 proxy.repliesToLose = 0
+                proxy.losesEverything = false
             }
             "lose-reply" -> proxy.repliesToLose = 1
             "lose-replies" -> proxy.repliesToLose = Int.MAX_VALUE
+            "lose-everything" -> proxy.losesEverything = true
             "off" -> close()
             "on" -> { close(); open() }
             "new-pin" -> { close(); auth = newAuth(); open() }
@@ -128,7 +131,7 @@ class DevTransferServer {
     }
 
     /**
-     * Đứng giữa trình duyệt và server, chuyển nguyên từng byte. Khi được yêu cầu, bỏ câu trả lời 201 và ngắt kết nối
+     * Đứng giữa trình duyệt và server, chuyển nguyên từng byte. Khi được yêu cầu, bỏ câu trả lời và ngắt kết nối
      * đột ngột (RST), như lúc mất mạng ngay sau khi điện thoại lưu xong.
      */
     private class LossyProxy : AutoCloseable {
@@ -136,6 +139,7 @@ class DevTransferServer {
         val port: Int = listener.localPort
         @Volatile var target = 0
         @Volatile var repliesToLose = 0
+        @Volatile var losesEverything = false
 
         init {
             thread(isDaemon = true) {
@@ -173,6 +177,7 @@ class DevTransferServer {
 
         @Synchronized
         private fun shouldLose(start: String): Boolean {
+            if (losesEverything) return true
             if (repliesToLose == 0 || start != "HTTP/1.1 201") return false
             repliesToLose--
             return true

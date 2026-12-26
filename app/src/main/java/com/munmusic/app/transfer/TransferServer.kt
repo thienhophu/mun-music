@@ -23,6 +23,7 @@ import io.ktor.utils.io.exhausted
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
@@ -33,11 +34,14 @@ import java.io.OutputStream
 import java.net.BindException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val SESSION_HEADER = "X-Session"
 private const val PAGE_HEADER = "X-Mun-Music"
+private const val UPLOAD_ID_HEADER = "X-Upload-Id"
 private const val SPARE_BYTES = 50L * 1024 * 1024
 private const val BLOCK_BYTES = 64 * 1024
 private const val MAX_PIN_BYTES = 16
@@ -70,6 +74,9 @@ internal data class TransferLimits(
     val loginTimeout: Duration = 10.seconds,
     val drainBytes: Long = 64L * 1024 * 1024,
     val drainTime: Duration = 10.seconds,
+    /** Dài hơn [stallTimeout], nên kết nối đầu đã chết thì chắc chắn có kết quả trước. */
+    val resendWait: Duration = 35.seconds,
+    val rememberedIds: Int = 10_000,
 )
 
 /**
@@ -92,12 +99,21 @@ class TransferServer internal constructor(
     private var server: EmbeddedServer<*, *>? = null
     private val active = mutableSetOf<Upload>()
 
+    /** Sống cùng đối tượng này, nên dừng rồi chạy lại vẫn nhớ các file đã lưu. */
+    private val ids = UploadIds(limits.rememberedIds)
+    private val resendsWaiting = AtomicInteger()
+
     private class Upload(val total: Long) {
         @Volatile var received = 0L
     }
 
     private class Reply(val status: HttpStatusCode, val body: ByteArray, val type: ContentType = ContentType.Text.Plain) {
         constructor(status: HttpStatusCode, text: String) : this(status, text.toByteArray())
+    }
+
+    private companion object {
+        val SESSION_NEEDED = Reply(HttpStatusCode.Unauthorized, "Enter the PIN again.")
+        val NOT_FOUND = Reply(HttpStatusCode.NotFound, "")
     }
 
     /** Lý do dừng nhận một file, kèm câu trả lời cho trình duyệt. */
@@ -175,8 +191,9 @@ class TransferServer internal constructor(
         return when (call.request.httpMethod) {
             HttpMethod.Get if path == "/" -> Reply(HttpStatusCode.OK, page, ContentType.Text.Html)
             HttpMethod.Post if path == "/api/login" -> login(call)
+            HttpMethod.Get if path == "/api/upload" -> savedUpload(call)
             HttpMethod.Put if path == "/api/upload" -> upload(call)
-            else -> Reply(HttpStatusCode.NotFound, "")
+            else -> NOT_FOUND
         }
     }
 
@@ -224,22 +241,29 @@ class TransferServer internal constructor(
 
     /** Mọi điều kiện được xét xong trước khi đọc thân và trước [TrackSink.create]. */
     private suspend fun upload(call: ApplicationCall): Reply {
-        if (!auth.isValid(call.request.headers[SESSION_HEADER])) {
-            return Reply(HttpStatusCode.Unauthorized, "Enter the PIN again.")
-        }
+        if (!hasSession(call)) return SESSION_NEEDED
         val total = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (total == null || total < 0) {
             return Reply(HttpStatusCode.LengthRequired, "The browser didn't say how big this file is.")
         }
-        val path = requestedPath(call)
+        val rawPath = parameter(call, "path").orEmpty()
+        val path = parseUploadPath(rawPath)
             ?: return Reply(HttpStatusCode.UnsupportedMediaType, "Only MP3, M4A, AAC, FLAC, WAV, OGG and OPUS files can be sent.")
+        val id = call.request.headers[UPLOAD_ID_HEADER]
+        if (id != null) {
+            if (!UploadIds.isValid(id)) {
+                return Reply(HttpStatusCode.BadRequest, "This page sent a wrong file id. Reload it and try again.")
+            }
+            claim(id, rawPath, total)?.let { return it }
+        }
+        // Từ đây tới try không được có điểm dừng nào, nếu không mã có thể bị giữ mãi.
         val upload = Upload(total)
         val name = path.fileName
         // Kết quả thật của file, chỉ báo một lần ở cuối.
         var outcome: TransferEvent? = null
         return try {
             admit(upload)
-            Reply(HttpStatusCode.Created, receive(call, path, upload) { outcome = it })
+            Reply(HttpStatusCode.Created, receive(call, path, upload, id) { outcome = it })
         } catch (e: UploadFailed) {
             // Hết lượt gửi cùng lúc: file chưa bắt đầu, trang web sẽ gửi lại.
             outcome = if (e.status == HttpStatusCode.ServiceUnavailable) null else TransferEvent.Failed(name, e.message)
@@ -252,17 +276,61 @@ class TransferServer internal constructor(
             throw e
         } finally {
             synchronized(active) { active -= upload }
+            id?.let(ids::release)
             outcome?.let(::emit)
         }
     }
 
-    private fun requestedPath(call: ApplicationCall): UploadPath? {
-        val raw = try {
-            call.request.queryParameters["path"]
-        } catch (_: Exception) {
-            null // mã hóa URL sai
+    private fun hasSession(call: ApplicationCall) = auth.isValid(call.request.headers[SESSION_HEADER])
+
+    private fun parameter(call: ApplicationCall, name: String): String? = try {
+        call.request.queryParameters[name]
+    } catch (_: Exception) {
+        null // mã hóa URL sai
+    }
+
+    /**
+     * Giữ mã [id] cho yêu cầu này và trả null, hoặc trả câu trả lời nếu không cần nhận file nữa.
+     *
+     * Mã đang được một yêu cầu khác nhận thì chờ yêu cầu đó: lưu được thì dùng chung kết quả, hỏng thì nhận thay.
+     * Lúc chờ không giữ chỗ nhận file nào, nên không thể chặn chính yêu cầu mà nó chờ.
+     */
+    private suspend fun claim(id: String, path: String, total: Long): Reply? {
+        val deadline = TimeSource.Monotonic.markNow() + limits.resendWait
+        while (true) {
+            when (val claim = ids.claim(id, path, total)) {
+                UploadIds.Claim.Granted -> return null
+                is UploadIds.Claim.Saved -> return Reply(HttpStatusCode.Created, claim.name)
+                UploadIds.Claim.Mismatch -> return Reply(
+                    HttpStatusCode.BadRequest,
+                    "This file doesn't match the one sent before. Reload this page and send it again.",
+                )
+                is UploadIds.Claim.Busy -> if (!waitFor(claim.finished, -deadline.elapsedNow())) {
+                    return Reply(HttpStatusCode.ServiceUnavailable, "The phone is still receiving this file. Try again in a moment.")
+                }
+            }
         }
-        return raw?.let(::parseUploadPath)
+    }
+
+    /** Trả false nếu hết giờ, hoặc đã có quá nhiều yêu cầu đang chờ: mỗi yêu cầu có thể giữ tới 1 MB dữ liệu chưa đọc. */
+    private suspend fun waitFor(first: Job, time: Duration): Boolean = try {
+        resendsWaiting.incrementAndGet() <= limits.uploads && withTimeoutOrNull(time) { first.join() } != null
+    } finally {
+        resendsWaiting.decrementAndGet()
+    }
+
+    /**
+     * Trang web hỏi một file đã lưu chưa khi không nhận được câu trả lời. Cần cho file lớn: gửi lại cả file chỉ để
+     * nghe câu trả lời thì bị ngắt ở giới hạn của [discardRest].
+     */
+    private fun savedUpload(call: ApplicationCall): Reply {
+        if (!hasSession(call)) return SESSION_NEEDED
+        val name = ids.savedName(
+            id = call.request.headers[UPLOAD_ID_HEADER].orEmpty(),
+            path = parameter(call, "path").orEmpty(),
+            total = parameter(call, "size")?.toLongOrNull() ?: -1,
+        )
+        return if (name == null) NOT_FOUND else Reply(HttpStatusCode.OK, name)
     }
 
     /** Giữ một chỗ nhận file. Phần chưa nhận của các file khác cũng tính là chỗ đã dùng. */
@@ -285,6 +353,7 @@ class TransferServer internal constructor(
         call: ApplicationCall,
         path: UploadPath,
         upload: Upload,
+        id: String?,
         onOutcome: (TransferEvent) -> Unit,
     ): String =
         withContext(Dispatchers.IO) {
@@ -298,6 +367,7 @@ class TransferServer internal constructor(
                     track.commit()
                 }
                 saved = true
+                id?.let { ids.saved(it, name) }
                 onOutcome(TransferEvent.Done(path.fileName))
                 name
             } catch (e: UploadFailed) {

@@ -25,6 +25,7 @@ import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -57,12 +58,13 @@ class TransferServerTest {
         @Volatile var createFails = false
         @Volatile var commitFails = false
         @Volatile var beforeCommit: () -> Unit = {}
+        @Volatile var savedAs: (String) -> String = { it }
         @Volatile var wrap: (OutputStream) -> OutputStream = { it }
         override fun freeBytes() = free
         override fun create(path: UploadPath): PendingTrack {
             if (createFails) throw IOException("secret detail")
             val file = File(path.folders.fold(root, ::File).apply { mkdirs() }, path.fileName)
-            return FakeTrack(file, wrap(file.outputStream()), beforeCommit, commitFails).also { created += it }
+            return FakeTrack(file, wrap(file.outputStream()), beforeCommit, commitFails, savedAs).also { created += it }
         }
     }
 
@@ -71,6 +73,7 @@ class TransferServerTest {
         override val output: OutputStream,
         private val beforeCommit: () -> Unit,
         private val commitFails: Boolean,
+        private val savedAs: (String) -> String,
     ) : PendingTrack {
         val commits = AtomicInteger()
         val aborts = AtomicInteger()
@@ -78,7 +81,7 @@ class TransferServerTest {
             beforeCommit()
             if (commitFails) throw IOException("secret detail")
             commits.incrementAndGet()
-            return file.name
+            return savedAs(file.name)
         }
         override fun abort() {
             aborts.incrementAndGet()
@@ -106,10 +109,11 @@ class TransferServerTest {
         override fun toString() = "$status $text"
     }
 
-    private fun request(method: String, target: String, body: ByteArray? = null, token: String? = null, marker: String? = null): Answer {
+    private fun request(method: String, target: String, body: ByteArray? = null, token: String? = null, marker: String? = null, uploadId: String? = null): Answer {
         val connection = URI("http://127.0.0.1:$port$target").toURL().openConnection() as HttpURLConnection
         connection.requestMethod = method
         token?.let { connection.setRequestProperty("X-Session", it) }
+        uploadId?.let { connection.setRequestProperty("X-Upload-Id", it) }
         marker?.let { connection.setRequestProperty("X-Mun-Music", it) }
         if (body != null) {
             connection.doOutput = true
@@ -216,7 +220,7 @@ class TransferServerTest {
         start()
         val token = login()
         val answers = listOf(
-            request("GET", "/api/upload"), request("POST", "/", song), request("OPTIONS", target("a.mp3")),
+            request("POST", "/api/upload", song), request("POST", "/", song), request("OPTIONS", target("a.mp3")),
             request("PUT", "/api/upload/x?path=a.mp3", song, token), request("GET", "/index.html"),
         )
         for (answer in answers) assertEquals("404 ", answer.toString())
@@ -514,6 +518,211 @@ class TransferServerTest {
         }
     }
 
+    // Mã của từng file, để trình duyệt gửi lại cùng một file mà không lưu hai lần
+
+    private val id = "0123456789abcdef0123456789abcdef"
+
+    private fun uploadWithId(path: String, uploadId: String, body: ByteArray = song, token: String? = login()) =
+        request("PUT", target(path), body, token, uploadId = uploadId)
+
+    private fun RawClient.putWithId(path: String, length: Int, token: String, uploadId: String = id) =
+        headers("PUT ${target(path)}", "Content-Length: $length", "X-Session: $token", "X-Upload-Id: $uploadId")
+
+    private fun later(block: () -> Answer) = FutureTask(block).also { Thread(it).start() }
+
+    private fun FutureTask<Answer>.answer() = get(20, TimeUnit.SECONDS).toString()
+
+    /** Đủ lâu để một yêu cầu đi sai đường kịp mở file thứ hai. */
+    private fun assertStillOnly(creates: Int) {
+        Thread.sleep(100)
+        assertEquals(creates, sink.created.size)
+    }
+
+    @Test fun aFileResentAfterALostReplyIsSavedOnce() {
+        start()
+        val token = login()
+        sink.savedAs = { "a (1).mp3" }
+        RawClient().use { it.putWithId("a.mp3", song.size, token).send(song) }
+        eventually("saved") { sink.created.singleOrNull()?.commits?.get() == 1 }
+        // Đã lưu rồi thì hết chỗ cũng không còn quan trọng.
+        sink.free = 0
+        repeat(2) { assertEquals("201 a (1).mp3", uploadWithId("a.mp3", id, token = token).toString()) }
+        sink.created.single().assertCommitted()
+        assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    @Test fun aFileResentDuringTheCommitWaitsForIt() {
+        val release = CountDownLatch(1)
+        sink.beforeCommit = { release.await(20, TimeUnit.SECONDS) }
+        start()
+        val token = login()
+        val first = later { uploadWithId("a.mp3", id, token = token) }
+        eventually("first started") { sink.created.size == 1 }
+        val second = later { uploadWithId("a.mp3", id, token = token) }
+        assertStillOnly(1)
+        release.countDown()
+        assertEquals("201 a.mp3", first.answer())
+        assertEquals("201 a.mp3", second.answer())
+        sink.created.single().assertCommitted()
+        assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    @Test fun aResentFileTakesOverWhenTheFirstTryDies() {
+        start()
+        val token = login()
+        val second: FutureTask<Answer>
+        RawClient().use { first ->
+            first.putWithId("a.mp3", song.size, token).send(ByteArray(100))
+            eventually("first started") { events.isNotEmpty() }
+            second = later { uploadWithId("a.mp3", id, token = token) }
+            assertStillOnly(1)
+        }
+        assertEquals("201 a.mp3", second.answer())
+        assertEquals(2, sink.created.size)
+        assertEquals(0 to 1, sink.created[0].commits.get() to sink.created[0].aborts.get())
+        sink.created[1].assertCommitted()
+        assertArrayEquals(song, sink.created[1].file.readBytes())
+    }
+
+    @Test fun aResentFileWaitsOnlyForAWhile() {
+        start(TransferLimits(resendWait = 100.milliseconds))
+        val token = login()
+        RawClient().use { first ->
+            first.putWithId("a.mp3", 1000, token).send(ByteArray(100))
+            eventually("first started") { sink.created.size == 1 }
+            assertEquals("503 The phone is still receiving this file. Try again in a moment.", uploadWithId("a.mp3", id, ByteArray(1000), token).toString())
+            first.send(ByteArray(900))
+            assertEquals("201 a.mp3", first.answer().toString())
+        }
+        assertEquals("201 a.mp3", uploadWithId("a.mp3", id, ByteArray(1000), token).toString())
+        sink.created.single().assertCommitted()
+        assertTrue(failures().isEmpty())
+    }
+
+    @Test fun waitingFilesDoNotBlockTheUploadLimit() {
+        start()
+        val token = login()
+        val firsts = List(3) { RawClient().putWithId("$it.mp3", song.size, token, id + it).send(ByteArray(10)) }
+        val resent = try {
+            eventually("three uploads started") { sink.created.size == 3 }
+            List(3) { later { uploadWithId("$it.mp3", id + it, token = token) } }.also { assertStillOnly(3) }
+        } finally {
+            firsts.forEach { it.close() }
+        }
+        assertEquals(List(3) { "201 $it.mp3" }, resent.map { it.answer() })
+        assertEquals(3, sink.created.sumOf { it.commits.get() })
+        assertEquals(3, sink.created.sumOf { it.aborts.get() })
+    }
+
+    @Test fun onlyAFewResentFilesWaitAtOnce() {
+        start()
+        val token = login()
+        RawClient().use { first ->
+            first.putWithId("a.mp3", song.size, token).send(ByteArray(10))
+            eventually("first started") { sink.created.size == 1 }
+            val resent = List(4) { later { uploadWithId("a.mp3", id, token = token) } }
+            eventually("one is turned away") { resent.any { it.isDone } }
+            assertEquals(503, resent.single { it.isDone }.get().status)
+            first.send(song.copyOfRange(10, song.size))
+            assertEquals(201, first.answer()!!.status)
+            assertEquals(3, resent.count { it.answer() == "201 a.mp3" })
+        }
+        sink.created.single().assertCommitted()
+    }
+
+    @Test fun aFailedFileCanBeSentAgainWithTheSameId() {
+        start()
+        val token = login()
+        RawClient().use { it.putWithId("a.mp3", 1000, token).send(ByteArray(100)) }
+        eventually("aborted") { failures().size == 1 }
+        sink.commitFails = true
+        assertEquals(500, uploadWithId("a.mp3", id, ByteArray(1000), token).status)
+        sink.commitFails = false
+        sink.createFails = true
+        assertEquals(500, uploadWithId("a.mp3", id, ByteArray(1000), token).status)
+        sink.createFails = false
+        sink.free = 0
+        assertEquals(507, uploadWithId("a.mp3", id, ByteArray(1000), token).status)
+        sink.free = Long.MAX_VALUE
+        assertEquals(201, uploadWithId("a.mp3", id, ByteArray(1000), token).status)
+        assertEquals(1, sink.created.sumOf { it.commits.get() })
+    }
+
+    @Test fun anIdBelongsToOnePathAndLength() {
+        start()
+        val token = login()
+        val mismatch = "400 This file doesn't match the one sent before. Reload this page and send it again."
+        RawClient().use { first ->
+            first.putWithId("a.mp3", song.size, token)
+            eventually("first started") { sink.created.size == 1 }
+            assertEquals(mismatch, uploadWithId("b.mp3", id, token = token).toString())
+            first.send(song)
+            assertEquals(201, first.answer()!!.status)
+        }
+        for ((path, body) in listOf("b.mp3" to song, "x/a.mp3" to song, "a.mp3" to song + 1)) {
+            assertEquals(mismatch, uploadWithId(path, id, body, token).toString())
+        }
+        sink.created.single().assertCommitted()
+    }
+
+    @Test fun badIdsAreRefused() {
+        start()
+        val token = login()
+        for (bad in listOf("", "short", "a".repeat(65), "0123456789abcde/", "0123456789 abcdef", "0123456789abcdef\u00e9")) {
+            assertEquals(bad, "400 This page sent a wrong file id. Reload it and try again.", uploadWithId("a.mp3", bad, token = token).toString())
+        }
+        assertEquals(401, uploadWithId("a.mp3", "bad", token = null).status)
+        assertTrue(sink.created.isEmpty())
+    }
+
+    @Test fun differentIdsOrNoIdsAreDifferentFiles() {
+        start()
+        val token = login()
+        repeat(2) { assertEquals(201, uploadWithId("a.mp3", id + it, token = token).status) }
+        repeat(2) { assertEquals(201, upload("a.mp3", token = token).status) }
+        assertEquals(4, sink.created.size)
+    }
+
+    @Test fun theOldestIdsAreForgotten() {
+        start(TransferLimits(rememberedIds = 2))
+        val token = login()
+        for (n in 1..3) assertEquals(201, uploadWithId("$n.mp3", id + n, token = token).status)
+        for (n in 2..3) assertEquals(201, uploadWithId("$n.mp3", id + n, token = token).status)
+        assertEquals(3, sink.created.size)
+        assertEquals(201, uploadWithId("1.mp3", id + 1, token = token).status)
+        assertEquals(4, sink.created.size)
+    }
+
+    @Test fun aFileSavedWhileStoppingIsRememberedAfterARestart() {
+        stopDuringCommit()
+        port = server!!.start("127.0.0.1", 0..0)
+        assertEquals("201 a.mp3", uploadWithId("a.mp3", id, ByteArray(100)).toString())
+        sink.created.single().assertCommitted()
+        assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    @Test fun thePageCanAskWhetherAFileWasSaved() {
+        start()
+        val token = login()
+        fun ask(path: String = "a.mp3", size: Int = song.size, uploadId: String? = id, session: String? = token) =
+            request("GET", target(path) + "&size=$size", token = session, uploadId = uploadId).toString()
+        assertEquals("404 ", ask())
+        RawClient().use { first ->
+            first.putWithId("a.mp3", song.size, token)
+            eventually("first started") { sink.created.size == 1 }
+            assertEquals("404 ", ask())
+            first.send(song)
+            assertEquals(201, first.answer()!!.status)
+        }
+        assertEquals("200 a.mp3", ask())
+        assertEquals("404 ", ask(path = "b.mp3"))
+        assertEquals("404 ", ask(size = 1))
+        assertEquals("404 ", ask(uploadId = null))
+        assertEquals("404 ", ask(uploadId = "bad"))
+        assertEquals("401 Enter the PIN again.", ask(session = null))
+        assertEquals(1, sink.created.size)
+    }
+
     // Sự kiện
 
     @Test fun progressIsSentAtMostFiveTimesASecond() {
@@ -636,7 +845,7 @@ class TransferServerTest {
         }
         val server = start()
         RawClient().use {
-            it.put("a.mp3", 100, login()).send(ByteArray(100))
+            it.putWithId("a.mp3", 100, login()).send(ByteArray(100))
             assertTrue(committing.await(20, TimeUnit.SECONDS))
             val stopping = Thread { server.stop() }.apply { start() }
             eventually("server is stopping") { runCatching { Socket("127.0.0.1", port).close() }.isFailure }

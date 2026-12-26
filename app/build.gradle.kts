@@ -37,7 +37,11 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     implementation(libs.coil.compose)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+    implementation(libs.palette)
     implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

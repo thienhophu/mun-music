@@ -9,8 +9,14 @@ object MunColors {
     val Background = Color(0xFF0B0B0D)
     val Surface = Color(0xFF17171A)
 
-    /** Vạch chia và nền của phần nổi trên Surface; phải khác Surface thì mới nhìn thấy. */
+    /** Nền của phần nổi trên Surface; phải khác Surface thì mới nhìn thấy. */
     val Raised = Color(0xFF2C2C32)
+
+    /** Vạch chia mảnh; sáng hơn Raised vì chỉ dày 1 dp. */
+    val Divider = Color(0xFF45454D)
+
+    /** Phần chưa phát của thanh tua. */
+    val SeekTrack = Color(0xFF75757E)
 
     val TextPrimary = Color(0xFFF2F2F2)
     val TextSecondary = Color(0xFF9A9AA0)
@@ -21,7 +27,7 @@ object MunColors {
 
 // Accent cố ý không nằm trong bảng màu: Material dùng `primary` cho cả nút bấm thường.
 // Nơi nào cần đánh dấu "đang chọn/đang phát" thì gọi thẳng MunColors.Accent.
-private val colorScheme = darkColorScheme(
+internal val munColorScheme = darkColorScheme(
     primary = MunColors.TextPrimary,
     onPrimary = MunColors.Background,
     primaryContainer = MunColors.Raised,
@@ -47,11 +53,27 @@ private val colorScheme = darkColorScheme(
     surfaceContainerHigh = MunColors.Raised,
     surfaceContainerHighest = MunColors.Raised,
     outline = MunColors.TextSecondary,
-    outlineVariant = MunColors.Raised,
+    outlineVariant = MunColors.Divider,
+    // Snackbar: nền sáng, chữ và nút đều tối.
+    inverseSurface = MunColors.TextPrimary,
+    inverseOnSurface = MunColors.Background,
+    inversePrimary = MunColors.Background,
+    primaryFixed = MunColors.TextPrimary,
+    primaryFixedDim = MunColors.TextSecondary,
+    onPrimaryFixed = MunColors.Background,
+    onPrimaryFixedVariant = MunColors.Raised,
+    secondaryFixed = MunColors.TextPrimary,
+    secondaryFixedDim = MunColors.TextSecondary,
+    onSecondaryFixed = MunColors.Background,
+    onSecondaryFixedVariant = MunColors.Raised,
+    tertiaryFixed = MunColors.TextPrimary,
+    tertiaryFixedDim = MunColors.TextSecondary,
+    onTertiaryFixed = MunColors.Background,
+    onTertiaryFixedVariant = MunColors.Raised,
 )
 
 /** Giao diện chỉ có nền tối, không theo cài đặt sáng/tối của máy. */
 @Composable
 fun MunTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    MaterialTheme(colorScheme = munColorScheme, content = content)
 }

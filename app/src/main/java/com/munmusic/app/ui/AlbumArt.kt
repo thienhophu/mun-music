@@ -55,11 +55,7 @@ fun AlbumArt(track: Track?, modifier: Modifier = Modifier) {
         if (track != null) {
             val context = LocalContext.current
             val request = remember(track.uri) {
-                ImageRequest.Builder(context)
-                    .data(Cover(track.uri))
-                    .precision(Precision.INEXACT)
-                    .crossfade(true)
-                    .build()
+                coverRequest(context, track).crossfade(true).build()
             }
             // Tên bài, tên album luôn nằm cạnh ảnh nên trình đọc màn hình không cần đọc ảnh.
             AsyncImage(
@@ -71,6 +67,10 @@ fun AlbumArt(track: Track?, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Yêu cầu tải ảnh bìa của [track] qua ImageLoader chung. */
+fun coverRequest(context: Context, track: Track): ImageRequest.Builder =
+    ImageRequest.Builder(context).data(Cover(track.uri)).precision(Precision.INEXACT)
 
 /** ImageLoader chung của app, biết cách đọc [Cover] qua MediaStore. */
 fun coverImageLoader(context: Context): ImageLoader {

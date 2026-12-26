@@ -8,8 +8,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | Từ | Nghĩa dễ hiểu | Đọc thêm |
 |---|---|---|
 | **MediaStore** | Danh mục nhạc, ảnh, video do Android quản lý; app đọc và ghi nhạc qua đây. | [[3.2 Reading music with MediaStore]] |
-| **Media3** | Thư viện phát nhạc chính thức của Android. | [[1.2 Implementation plan]] |
-| **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[1.2 Implementation plan]] |
+| **Media3** | Thư viện phát nhạc chính thức của Android. | [[4.1 Background playback with Media3]] |
+| **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[4.1 Background playback with Media3]] |
 | **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[1.2 Implementation plan]] |
 | **Desktop Head Unit** | Màn hình xe giả lập trên PC để thử Android Auto. | [[1.2 Implementation plan]] |
 | **Gradle** | Công cụ build: tải thư viện, biên dịch, chạy test, đóng gói. | [[2.1 Project setup and build]] |
@@ -28,3 +28,9 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **StateFlow** | Luồng dữ liệu của Kotlin luôn giữ giá trị mới nhất cho giao diện theo dõi. | [[3.2 Reading music with MediaStore]] |
 | **Coil** | Thư viện tải và giữ ảnh trong bộ nhớ cho Compose. | [[3.2 Reading music with MediaStore]] |
 | **Edge-to-edge** | App vẽ tràn cả dưới thanh trạng thái và thanh điều hướng. | [[3.2 Reading music with MediaStore]] |
+| **ExoPlayer** | Trình phát trong Media3, đọc file và đưa âm thanh ra loa. | [[4.1 Background playback with Media3]] |
+| **MediaSession** | Điểm nối chung để thông báo, tai nghe và xe điều khiển trình phát. | [[4.1 Background playback with Media3]] |
+| **MediaController** | Phía gửi lệnh và nhận trạng thái từ MediaSession; giao diện dùng nó. | [[4.1 Background playback with Media3]] |
+| **Audio focus** | Quy tắc nhường tiếng giữa các app, ví dụ dừng nhạc khi có cuộc gọi. | [[4.1 Background playback with Media3]] |
+| **Wake lock** | Yêu cầu máy không ngủ hẳn trong lúc còn việc phải làm. | [[4.1 Background playback with Media3]] |
+| **Palette** | Thư viện lấy các màu nổi bật từ một ảnh. | [[4.1 Background playback with Media3]] |

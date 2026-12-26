@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -30,6 +31,7 @@ private const val FOLDER = "folder"
 @Composable
 fun MunNavHost(
     library: LibraryRepository,
+    modifier: Modifier = Modifier,
     playingId: Long? = null,
     onPlay: (tracks: List<Track>, startIndex: Int) -> Unit = { _, _ -> },
     onMore: (Track) -> Unit = {},
@@ -40,7 +42,7 @@ fun MunNavHost(
     // Mọi màn hình con đều mở từ thư viện. Quay thẳng về đó thì chạm nút hai lần không ra màn hình trống.
     val back: () -> Unit = { nav.popBackStack(LIBRARY, inclusive = false) }
 
-    NavHost(nav, startDestination = LIBRARY) {
+    NavHost(nav, startDestination = LIBRARY, modifier = modifier) {
         composable(LIBRARY) {
             LibraryScreen(
                 index = index,

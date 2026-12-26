@@ -1,0 +1,41 @@
+package com.munmusic.app.playback
+
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
+
+/** false khi số lỗi liên tiếp đã bằng cả hàng chờ, để không quay vòng mãi qua các file hỏng. */
+fun shouldSkip(consecutiveErrors: Int, queueSize: Int): Boolean = consecutiveErrors < queueSize
+
+/** Gặp bài không phát được thì chuyển bài kế và báo qua [report]; hết bài để thử thì dừng. */
+@UnstableApi
+class BadTrackSkipper(private val player: Player, private val report: (title: String, skipped: Boolean) -> Unit) :
+    Player.Listener {
+    private var errors = 0
+
+    /** Gọi khi âm thanh thật sự ra loa. Trạng thái "sẵn sàng" chưa đủ: file hỏng vẫn có thể tới được đó. */
+    fun onTrackAudible() {
+        errors = 0
+    }
+
+    /** Hàng chờ mới hoặc vừa được sửa thì tính lại từ đầu, không mang theo lỗi của hàng chờ cũ. */
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) errors = 0
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        errors++
+        val title = player.currentMediaItem?.mediaMetadata?.title?.toString().orEmpty()
+        val next = player.nextMediaItemIndex
+        val skip = next != C.INDEX_UNSET && shouldSkip(errors, player.mediaItemCount)
+        report(title, skip)
+        if (skip) {
+            player.seekToDefaultPosition(next)
+            player.prepare()
+        } else {
+            errors = 0
+        }
+    }
+}

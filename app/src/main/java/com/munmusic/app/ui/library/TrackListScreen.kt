@@ -31,11 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
@@ -130,7 +130,7 @@ fun TrackRow(track: Track, isPlaying: Boolean, onClick: () -> Unit, onMore: () -
     MediaRow(
         title = track.title,
         subtitle = stringResource(R.string.joined, track.artist, formatDuration(track.durationMs)),
-        titleColor = if (isPlaying) MunColors.Accent else MunColors.TextPrimary,
+        isCurrent = isPlaying,
         onClick = onClick,
         leading = { AlbumArt(track, Modifier.size(52.dp).clip(RoundedCornerShape(4.dp))) },
         trailing = {
@@ -145,20 +145,24 @@ fun TrackRow(track: Track, isPlaying: Boolean, onClick: () -> Unit, onMore: () -
     )
 }
 
-/** Một hàng gồm ảnh, tên và dòng phụ; cao tối thiểu 68 dp và tự cao thêm khi chữ to. */
+/** Một hàng gồm ảnh, tên và dòng phụ; cao tối thiểu 68 dp và tự cao thêm khi chữ to. [isCurrent]: bài hiện tại. */
 @Composable
 internal fun MediaRow(
     title: String,
     subtitle: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     leading: @Composable () -> Unit,
-    titleColor: Color = MunColors.TextPrimary,
+    isCurrent: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) {
+    val currentLabel = stringResource(R.string.current_track)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                if (isCurrent) stateDescription = currentLabel
+            }
             .heightIn(min = 68.dp)
             .padding(PaddingValues(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp)),
         verticalAlignment = Alignment.CenterVertically,
@@ -166,13 +170,23 @@ internal fun MediaRow(
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_playing),
+                        contentDescription = null,
+                        tint = MunColors.Accent,
+                        modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isCurrent) MunColors.Accent else MunColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             SecondaryText(subtitle)
         }
         trailing()

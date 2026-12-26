@@ -19,6 +19,8 @@ class LibraryIndex(tracks: List<Track>) {
     /** Chữ để tìm của từng bài, cùng thứ tự với [tracks]; bỏ dấu một lần ở đây để gõ tìm không bị khựng. */
     private val searchTexts: List<String>
 
+    private val byId: Map<Long, Track>
+
     init {
         // Collator không an toàn khi nhiều luồng dùng chung, nên mỗi lần dựng index tạo một cái riêng.
         val vietnamese = Collator.getInstance(Locale.forLanguageTag("vi-VN"))
@@ -27,6 +29,7 @@ class LibraryIndex(tracks: List<Track>) {
 
         this.tracks = tracks.sortedWith(byTitle)
         searchTexts = this.tracks.map { fold("${it.title} ${it.artist} ${it.album}") }
+        byId = tracks.associateBy { it.id }
 
         albums = this.tracks.groupBy { it.albumId }
             .map { (id, group) ->
@@ -41,6 +44,8 @@ class LibraryIndex(tracks: List<Track>) {
             .map { (path, group) -> Folder(path, group) }
             .sortedWith { a, b -> vietnamese.compare(a.path, b.path) }
     }
+
+    fun track(id: Long): Track? = byId[id]
 
     /** Bài có đủ mọi từ của [query] trong tên bài, nghệ sĩ hoặc album; không phân biệt dấu và hoa thường. */
     fun search(query: String): List<Track> {

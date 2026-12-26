@@ -69,6 +69,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
     implementation(libs.palette)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)

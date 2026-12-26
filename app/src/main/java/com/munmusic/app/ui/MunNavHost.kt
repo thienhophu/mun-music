@@ -49,6 +49,7 @@ fun MunNavHost(
     // Đọc ở đây để quay lại thư viện không phải chờ lại.
     val playlists by collection.playlists.collectAsStateWithLifecycle(null)
     val favorites by collection.favorites.collectAsStateWithLifecycle(null)
+    val readFailures by collection.readFailures.collectAsStateWithLifecycle()
     val onTrackMore: (Track) -> Unit = { onMore(it, emptyList()) }
     // Mọi màn hình con đều mở từ thư viện. Quay thẳng về đó thì chạm nút hai lần không ra màn hình trống.
     val back: () -> Unit = { nav.popBackStack(LIBRARY, inclusive = false) }
@@ -66,6 +67,7 @@ fun MunNavHost(
                 onAccessGranted = library::refresh,
                 playlists = playlists,
                 favorites = favorites,
+                readFailures = readFailures,
                 onPlaylist = { nav.navigate("$PLAYLIST/$it") { launchSingleTop = true } },
                 onCreatePlaylist = { name -> act { createPlaylist(name) } },
             )

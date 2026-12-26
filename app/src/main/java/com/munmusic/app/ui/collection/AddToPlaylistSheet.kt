@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.collection.PlaylistInfo
+import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.ui.MunSheet
 import com.munmusic.app.ui.library.Once
 import kotlinx.coroutines.launch
@@ -78,3 +79,10 @@ fun AddToPlaylistSheet(
         }
     }
 }
+
+/**
+ * Bài còn đang chờ được thêm vào playlist. Thư viện đã quét xong mà không có nó thì bỏ, để tấm chọn playlist không
+ * bỗng mở ra về sau khi file quay lại.
+ */
+internal fun pendingAdd(id: Long?, index: LibraryIndex, loaded: Boolean): Long? =
+    id?.takeIf { !loaded || index.track(it) != null }

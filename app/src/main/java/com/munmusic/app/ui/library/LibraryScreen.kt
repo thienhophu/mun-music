@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.collection.PlaylistInfo
+import com.munmusic.app.collection.Read
 import com.munmusic.app.library.Folder
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
@@ -76,6 +77,7 @@ fun LibraryScreen(
     favorites: List<Track>?,
     onPlaylist: (id: Long) -> Unit,
     onCreatePlaylist: (name: String) -> Unit,
+    readFailures: Set<Read>,
 ) {
     val access = rememberAudioAccess(onAccessGranted)
     val pager = rememberPagerState { LibraryTab.entries.size }
@@ -113,8 +115,16 @@ fun LibraryScreen(
                     // Lần quét đầu chưa xong thì chưa biết có bài hay không, kể cả bài trong playlist.
                     !loaded -> LoadingState()
                     tab == LibraryTab.Playlists ->
-                        PlaylistsTab(playlists, listPadding, onPlaylist, onCreatePlaylist)
+                        PlaylistsTab(
+                            playlists,
+                            listPadding,
+                            onPlaylist,
+                            onCreatePlaylist,
+                            failed = Read.Playlists in readFailures,
+                        )
                     tab == LibraryTab.Favorites -> when {
+                        Read.Favorites in readFailures ->
+                            EmptyState(stringResource(R.string.read_failed), Modifier.padding(listPadding))
                         favorites == null -> LoadingState()
                         favorites.isEmpty() -> EmptyState(
                             modifier = Modifier.padding(listPadding),

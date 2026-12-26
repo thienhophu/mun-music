@@ -65,6 +65,7 @@ import com.munmusic.app.R
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.collection.PlaylistEntry
 import com.munmusic.app.collection.PlaylistInfo
+import com.munmusic.app.collection.Read
 import com.munmusic.app.library.Track
 import com.munmusic.app.ui.BackButton
 import com.munmusic.app.ui.EmptyState
@@ -95,16 +96,18 @@ internal suspend fun CollectionRepository.tryChange(block: suspend CollectionRep
         false
     }
 
-/** Nội dung tab Playlists. [playlists] là null khi chưa đọc xong. */
+/** Nội dung tab Playlists. [playlists] là null khi chưa đọc xong; [failed] là đọc không được. */
 @Composable
 fun PlaylistsTab(
     playlists: List<PlaylistInfo>?,
     padding: PaddingValues,
     onOpen: (id: Long) -> Unit,
     onCreate: (name: String) -> Unit,
+    failed: Boolean = false,
 ) {
     var naming by rememberSaveable { mutableStateOf(false) }
     when {
+        failed -> EmptyState(stringResource(R.string.read_failed), Modifier.padding(padding))
         playlists == null -> LoadingState()
         playlists.isEmpty() -> EmptyState(
             modifier = Modifier.padding(padding),
@@ -175,6 +178,8 @@ fun PlaylistScreen(
 ) {
     val entries by remember(id) { collection.entriesOf(id) }.collectAsStateWithLifecycle(null)
     val info = playlists?.find { it.id == id }
+    val failures by collection.readFailures.collectAsStateWithLifecycle()
+    val failed = Read.Playlists in failures || Read.Entries in failures
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
@@ -196,10 +201,12 @@ fun PlaylistScreen(
         val list = rememberLazyListState()
         when {
             !loaded || playlists == null || rows == null -> LoadingState(Modifier.padding(insets))
+            failed -> EmptyState(stringResource(R.string.read_failed), Modifier.padding(insets))
             info == null -> EmptyState(stringResource(R.string.playlist_gone), Modifier.padding(insets))
             else -> {
                 val current by rememberUpdatedState(rows)
                 val reorder = remember(list) { DragReorder(list, headerCount = 1) { current } }
+                LaunchedEffect(rows) { reorder.dropIfGone() }
                 reorder.AutoScroll()
                 val move: (Int, Int) -> Unit = { from, to ->
                     act {
@@ -217,8 +224,10 @@ fun PlaylistScreen(
                     items(shown.size, key = { shown[it].rowId }, contentType = { "track" }) { i ->
                         val entry = shown[i]
                         val dragged = reorder.draggedKey == entry.rowId
-                        val steps = stepsFor(i, shown.size).map { MenuAction(it.direction.label) { move(it.from, it.to) } }
-                        val remove = MenuAction(R.string.remove_from_playlist) { act { remove(id, i) } }
+                        val steps = stepsFor(i, shown.size).map { step ->
+                            MenuAction(step.label) { act { moveEntry(id, entry.rowId, step.by) } }
+                        }
+                        val remove = MenuAction(R.string.remove_from_playlist) { act { removeEntry(id, entry.rowId) } }
                         val spoken = steps.map { step -> stringResource(step.label) to step.run }
                         Box(
                             // Hàng đang kéo đi theo ngón tay và nằm trên; các hàng khác trượt vào chỗ mới.

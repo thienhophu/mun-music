@@ -69,6 +69,12 @@ internal class DragReorder(
         discard()
     }
 
+    /** Hàng đang kéo bị gỡ khỏi danh sách (quét lại): nó không còn nhận sự kiện thả tay, nên bỏ lần kéo ở đây. */
+    fun dropIfGone() {
+        val key = draggedKey ?: return
+        if (saved().none { it.rowId == key }) cancel()
+    }
+
     /** Bỏ thứ tự chưa lưu được. */
     fun discard() {
         local = null
@@ -148,12 +154,13 @@ internal fun scrollFor(top: Float, size: Int, bottomEdge: Int): Float {
     return past.coerceIn(-size / 4f, size / 4f)
 }
 
-internal enum class Direction(@StringRes val label: Int) { Up(R.string.move_up), Down(R.string.move_down) }
-
-internal data class Step(val direction: Direction, val from: Int, val to: Int)
+internal enum class Direction(@StringRes val label: Int, val by: Int) {
+    Up(R.string.move_up, -1),
+    Down(R.string.move_down, 1),
+}
 
 /** Những cách đổi chỗ không cần kéo của bài ở vị trí [position] trong playlist có [count] bài. */
-internal fun stepsFor(position: Int, count: Int): List<Step> = buildList {
-    if (position > 0) add(Step(Direction.Up, position, position - 1))
-    if (position < count - 1) add(Step(Direction.Down, position, position + 1))
+internal fun stepsFor(position: Int, count: Int): List<Direction> = buildList {
+    if (position > 0) add(Direction.Up)
+    if (position < count - 1) add(Direction.Down)
 }

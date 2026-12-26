@@ -1,5 +1,8 @@
 package com.munmusic.app.ui.collection
 
+import androidx.compose.foundation.lazy.LazyListState
+import com.munmusic.app.collection.PlaylistEntry
+import com.munmusic.app.playback.track
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -48,9 +51,28 @@ class DragReorderTest {
     }
 
     @Test fun eachRowOffersOnlyTheMovesThatExist() {
-        assertEquals(emptyList<Step>(), stepsFor(0, count = 1))
-        assertEquals(listOf(Step(Direction.Down, 0, 1)), stepsFor(0, count = 3))
-        assertEquals(listOf(Step(Direction.Up, 1, 0), Step(Direction.Down, 1, 2)), stepsFor(1, count = 3))
-        assertEquals(listOf(Step(Direction.Up, 2, 1)), stepsFor(2, count = 3))
+        assertEquals(emptyList<Direction>(), stepsFor(0, count = 1))
+        assertEquals(listOf(Direction.Down), stepsFor(0, count = 3))
+        assertEquals(listOf(Direction.Up, Direction.Down), stepsFor(1, count = 3))
+        assertEquals(listOf(Direction.Up), stepsFor(2, count = 3))
+    }
+
+    private var saved = listOf(PlaylistEntry(1, track(1)), PlaylistEntry(2, track(2)))
+    private val reorder = DragReorder(LazyListState(), headerCount = 1) { saved }
+
+    @Test fun aDragEndsWhenItsRowLeavesTheList() {
+        reorder.start(2)
+        reorder.drag(30f)
+        saved = saved.take(1)
+        reorder.dropIfGone()
+        assertNull(reorder.draggedKey)
+        assertEquals(0f, reorder.offset, 0f)
+    }
+
+    @Test fun aDragGoesOnWhileItsRowIsStillThere() {
+        reorder.start(2)
+        saved = saved.reversed()
+        reorder.dropIfGone()
+        assertEquals(2L, reorder.draggedKey)
     }
 }

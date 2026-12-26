@@ -169,4 +169,53 @@ class CollectionRepositoryTest {
         have(a, b, c)
         assertEquals(listOf("a", "b", "c"), titles(id))
     }
+
+    @Test fun aNewPlaylistCanStartWithASong() = runBlocking {
+        val id = repository.addToNewPlaylist(" Trip ", a)
+        assertEquals(listOf(PlaylistInfo(id, "Trip", 1)), info())
+        assertEquals(listOf("a"), titles(id))
+    }
+
+    @Test fun aNewPlaylistIsNotLeftBehindWhenAddingFails() = runBlocking {
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse BEFORE INSERT ON playlist_tracks BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        )
+        assertThrows(Exception::class.java) { runBlocking { repository.addToNewPlaylist("Trip", a) } }
+        assertEquals(emptyList<PlaylistInfo>(), info())
+    }
+
+    private suspend fun rowIds(id: Long) = repository.entriesOf(id).first().map { it.rowId }
+
+    @Test fun removingByRowFollowsTheRowWhenTheListHasShifted() = runBlocking {
+        have(b, c)
+        val id = repository.createPlaylist("Mix")
+        listOf(a, b, c).forEach { repository.add(id, it) }
+        val chosen = rowIds(id)[0]
+        // Quét lại sau khi menu đã mở: a quay lại, b không còn là bài đầu.
+        have(a, b, c)
+        repository.removeEntry(id, chosen)
+        assertEquals(listOf("a", "c"), titles(id))
+    }
+
+    @Test fun movingByRowFollowsTheRowWhenTheListHasShifted() = runBlocking {
+        val id = playlist(a, b, c)
+        val chosen = rowIds(id)[2]
+        have(b, c)
+        repository.moveEntry(id, chosen, by = -1)
+        assertEquals(listOf("c", "b"), titles(id))
+    }
+
+    @Test fun aRowThatIsGoneOrAtTheEndIsLeftAlone() = runBlocking {
+        val id = playlist(a, b, c)
+        val rows = rowIds(id)
+        repository.moveEntry(id, rows[0], by = -1)
+        repository.moveEntry(id, rows[2], by = 1)
+        have(a, c)
+        // Bài b đang ẩn nên không còn hàng để làm gì với nó.
+        repository.removeEntry(id, rows[1])
+        repository.moveEntry(id, rows[1], by = 1)
+        repository.removeEntry(id, 999)
+        have(a, b, c)
+        assertEquals(listOf("a", "b", "c"), titles(id))
+    }
 }

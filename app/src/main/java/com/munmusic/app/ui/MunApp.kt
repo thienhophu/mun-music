@@ -41,6 +41,7 @@ import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.ui.collection.AddToPlaylistSheet
+import com.munmusic.app.ui.collection.pendingAdd
 import com.munmusic.app.ui.collection.tryChange
 import com.munmusic.app.ui.library.MenuAction
 import com.munmusic.app.ui.library.TrackMenu
@@ -69,6 +70,17 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
     val failed = stringResource(R.string.collection_failed)
     fun act(block: suspend CollectionRepository.() -> Unit) {
         scope.launch { if (!collection.tryChange(block)) announce(failed) }
+    }
+
+    // Báo một lần: database hỏng thì lần đọc nào cũng lỗi, xoay máy cũng không báo lại.
+    val readFailures by collection.readFailures.collectAsStateWithLifecycle()
+    var readErrorShown by rememberSaveable { mutableStateOf(false) }
+    val readFailed = stringResource(R.string.read_failed)
+    LaunchedEffect(readFailures.isNotEmpty()) {
+        if (readFailures.isNotEmpty() && !readErrorShown) {
+            readErrorShown = true
+            announce(readFailed)
+        }
     }
 
     LaunchedEffect(state.message) {
@@ -171,8 +183,11 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
         )
     }
 
+    val index by library.index.collectAsStateWithLifecycle()
+    val loaded by library.loaded.collectAsStateWithLifecycle()
+    LaunchedEffect(addingId, index, loaded) { addingId = pendingAdd(addingId, index, loaded) }
     // Đợi menu đóng xong mới mở, để không chồng hai tấm trượt.
-    val adding = addingId?.takeIf { menuFor == null }?.let { library.index.value.track(it) }
+    val adding = addingId?.takeIf { menuFor == null }?.let(index::track)
     if (adding != null) {
         val playlists by collection.playlists.collectAsStateWithLifecycle(null)
         val added = stringResource(R.string.added_to_playlist)
@@ -187,7 +202,7 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
                 },
                 onCreate = { name ->
                     act {
-                        add(createPlaylist(name), adding)
+                        addToNewPlaylist(name, adding)
                         announce(added.format(name.trim()))
                     }
                 },

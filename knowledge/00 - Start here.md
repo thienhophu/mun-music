@@ -27,6 +27,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 5. **Gửi nhạc qua WiFi**
    - [[5.1 Transfer server and PIN]]: server nhận file, mã PIN, làm sạch tên file, không để file dở
    - [[5.2 Drag and drop upload page]]: trang web kéo thả, đọc thư mục lớn, báo đúng lỗi khi mất kết nối
+   - [[5.3 Saving received files]]: lưu vào MediaStore, chạy nền, chọn địa chỉ WiFi, thử trên điện thoại
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

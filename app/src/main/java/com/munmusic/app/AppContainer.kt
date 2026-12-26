@@ -9,6 +9,8 @@ import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.playback.PlaybackService
 import com.munmusic.app.playback.PlayerConnection
+import com.munmusic.app.transfer.MediaStoreTrackSink
+import com.munmusic.app.transfer.UploadIds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -24,6 +26,11 @@ class AppContainer(context: Context) {
     val library = LibraryRepository(scanner::scan, scanner.changes, appScope)
 
     val collection = CollectionRepository(CollectionDb.open(appContext), library.index)
+
+    val trackSink = MediaStoreTrackSink(appContext)
+
+    /** Sống lâu hơn từng lần bật server, để gửi lại sau khi tắt bật không lưu hai bản. */
+    internal val uploadIds = UploadIds()
 
     val player = PlayerConnection(
         appContext,

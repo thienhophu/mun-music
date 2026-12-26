@@ -17,6 +17,7 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
+import com.munmusic.app.transfer.TransferState
 import com.munmusic.app.ui.collection.CollectionAction
 import com.munmusic.app.ui.collection.PlaylistScreen
 import com.munmusic.app.ui.library.MenuAction
@@ -25,11 +26,16 @@ import com.munmusic.app.ui.library.SearchScreen
 import com.munmusic.app.ui.library.TrackGroup
 import com.munmusic.app.ui.library.TrackListScreen
 import com.munmusic.app.ui.library.folderName
+import com.munmusic.app.ui.transfer.TransferScreen
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private const val LIBRARY = "library"
 private const val SEARCH = "search"
 private const val FOLDER = "folder"
 private const val PLAYLIST = "playlist"
+private const val TRANSFER = "transfer"
 
 /** [playingId] là bài đang phát; [onPlay] nhận danh sách đang xem và vị trí bài được chọn. */
 @Composable
@@ -37,6 +43,8 @@ fun MunNavHost(
     library: LibraryRepository,
     collection: CollectionRepository,
     act: CollectionAction,
+    transfer: StateFlow<TransferState>,
+    onTransfer: (on: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     playingId: Long? = null,
     onPlay: (tracks: List<Track>, startIndex: Int) -> Unit = { _, _ -> },
@@ -50,6 +58,9 @@ fun MunNavHost(
     val playlists by collection.playlists.collectAsStateWithLifecycle(null)
     val favorites by collection.favorites.collectAsStateWithLifecycle(null)
     val readFailures by collection.readFailures.collectAsStateWithLifecycle()
+    // Tiến độ đổi liên tục; thư viện chỉ cần biết đang bật hay tắt.
+    val receiving by remember(transfer) { transfer.map { it is TransferState.Running }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(transfer.value is TransferState.Running)
     val onTrackMore: (Track) -> Unit = { onMore(it, emptyList()) }
     // Mọi màn hình con đều mở từ thư viện. Quay thẳng về đó thì chạm nút hai lần không ra màn hình trống.
     val back: () -> Unit = { nav.popBackStack(LIBRARY, inclusive = false) }
@@ -70,7 +81,13 @@ fun MunNavHost(
                 readFailures = readFailures,
                 onPlaylist = { nav.navigate("$PLAYLIST/$it") { launchSingleTop = true } },
                 onCreatePlaylist = { name -> act { createPlaylist(name) } },
+                onAddMusic = { nav.navigate(TRANSFER) { launchSingleTop = true } },
+                receiving = receiving,
             )
+        }
+        composable(TRANSFER) {
+            val state by transfer.collectAsStateWithLifecycle()
+            TransferScreen(state = state, onSwitch = onTransfer, onBack = back)
         }
         composable(SEARCH) {
             SearchScreen(index = index, playingId = playingId, onPlay = onPlay, onMore = onTrackMore, onBack = back)

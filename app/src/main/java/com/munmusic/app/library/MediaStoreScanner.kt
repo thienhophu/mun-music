@@ -17,6 +17,7 @@ private const val UNKNOWN_ALBUM = "Unknown album"
 private val PROJECTION = arrayOf(
     Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID,
     Media.TRACK, Media.DURATION, Media.RELATIVE_PATH, Media.DISPLAY_NAME,
+    Media.DATE_MODIFIED, Media.SIZE,
 )
 
 /** Nhạc Android đánh dấu là nhạc, cộng mọi file app đã nhận qua WiFi. */
@@ -56,6 +57,8 @@ fun readTracks(cursor: Cursor): List<Track> {
     val duration = cursor.getColumnIndexOrThrow(Media.DURATION)
     val relativePath = cursor.getColumnIndexOrThrow(Media.RELATIVE_PATH)
     val displayName = cursor.getColumnIndexOrThrow(Media.DISPLAY_NAME)
+    val modified = cursor.getColumnIndexOrThrow(Media.DATE_MODIFIED)
+    val size = cursor.getColumnIndexOrThrow(Media.SIZE)
 
     return buildList(cursor.count) {
         while (cursor.moveToNext()) {
@@ -72,6 +75,7 @@ fun readTracks(cursor: Cursor): List<Track> {
                     durationMs = cursor.getLong(duration),
                     relativePath = cursor.getString(relativePath).orEmpty(),
                     displayName = fileName,
+                    fileVersion = "${cursor.getLong(modified)}-${cursor.getLong(size)}",
                 ),
             )
         }

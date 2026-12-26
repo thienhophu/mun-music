@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.munmusic.app.transfer.TransferService
 import com.munmusic.app.ui.MunApp
 import com.munmusic.app.ui.theme.MunTheme
 
@@ -21,7 +22,13 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MunTheme {
-                MunApp(container.library, container.player, container.collection)
+                MunApp(
+                    container.library,
+                    container.player,
+                    container.collection,
+                    transfer = TransferService.state,
+                    onTransfer = { on -> if (on) TransferService.start(this) else TransferService.stop(this) },
+                )
             }
         }
     }

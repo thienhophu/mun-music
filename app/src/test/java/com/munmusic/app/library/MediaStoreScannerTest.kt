@@ -14,6 +14,7 @@ class MediaStoreScannerTest {
     private val columns = arrayOf(
         Media.DISPLAY_NAME, Media.RELATIVE_PATH, Media.DURATION, Media.TRACK,
         Media.ALBUM_ID, Media.ALBUM, Media.ARTIST, Media.TITLE, Media._ID,
+        Media.DATE_MODIFIED, Media.SIZE,
     )
 
     private fun read(vararg rows: Map<String, Any?>): List<Track> {
@@ -21,6 +22,7 @@ class MediaStoreScannerTest {
             Media.DISPLAY_NAME to "bai-01.mp3", Media.RELATIVE_PATH to "Music/", Media.DURATION to 1000L,
             Media.TRACK to 1, Media.ALBUM_ID to 5L, Media.ALBUM to "Show", Media.ARTIST to "Đen Vâu",
             Media.TITLE to "Lạc trôi", Media._ID to 42L,
+            Media.DATE_MODIFIED to 1700L, Media.SIZE to 30L,
         )
         val cursor = MatrixCursor(columns)
         rows.forEach { row -> cursor.addRow(columns.map { (usual + row)[it] }) }
@@ -31,7 +33,7 @@ class MediaStoreScannerTest {
         Track(
             id = 42, uri = "content://media/external/audio/media/42", title = "Lạc trôi", artist = "Đen Vâu",
             album = "Show", albumId = 5, trackNumber = 1, durationMs = 1000,
-            relativePath = "Music/", displayName = "bai-01.mp3",
+            relativePath = "Music/", displayName = "bai-01.mp3", fileVersion = "1700-30",
         ),
         read(emptyMap()).single(),
     )

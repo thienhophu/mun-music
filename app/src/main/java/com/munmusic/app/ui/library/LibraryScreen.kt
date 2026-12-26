@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +39,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -78,6 +82,8 @@ fun LibraryScreen(
     onPlaylist: (id: Long) -> Unit,
     onCreatePlaylist: (name: String) -> Unit,
     readFailures: Set<Read>,
+    onAddMusic: () -> Unit,
+    receiving: Boolean,
 ) {
     val access = rememberAudioAccess(onAccessGranted)
     val pager = rememberPagerState { LibraryTab.entries.size }
@@ -90,6 +96,7 @@ fun LibraryScreen(
                     Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold, maxLines = 1)
                 },
                 actions = {
+                    AddMusicButton(receiving, onAddMusic)
                     IconButton(onClick = onSearch) {
                         Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
                     }
@@ -136,10 +143,14 @@ fun LibraryScreen(
                         }
                     }
                     index.tracks.isEmpty() -> EmptyState(
+                        modifier = Modifier.padding(listPadding),
                         title = stringResource(R.string.library_empty),
                         detail = stringResource(
                             if (access.granted) R.string.library_empty_detail else R.string.library_empty_no_access,
                         ),
+                        action = {
+                            Button(onClick = onAddMusic) { Text(stringResource(R.string.transfer_title)) }
+                        },
                     )
                     tab == LibraryTab.Songs -> LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                         trackItems(index.tracks, playingId, onPlay, onMore)
@@ -148,6 +159,22 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+}
+
+/** Lối vào màn hình nhận nhạc. [receiving]: đang bật, để người dùng nhớ tắt. */
+@Composable
+private fun AddMusicButton(receiving: Boolean, onClick: () -> Unit) {
+    val on = stringResource(R.string.transfer_on)
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = if (receiving) MunColors.Accent else MunColors.TextPrimary,
+        ),
+        modifier = Modifier.semantics { if (receiving) stateDescription = on },
+    ) {
+        Icon(painterResource(R.drawable.ic_transfer), contentDescription = null)
+        Text(stringResource(R.string.add_music), Modifier.padding(start = 8.dp), maxLines = 1)
     }
 }
 

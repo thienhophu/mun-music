@@ -42,4 +42,11 @@ class EnglishTextTest {
         assertEquals("1 song", count(1))
         assertEquals("2 songs", count(2))
     }
+
+    @Test fun transferCountsUseTheRightPlural() {
+        assertEquals("1 song received", resources.getQuantityString(R.plurals.transfer_saved, 1, 1))
+        assertEquals("2 songs received", resources.getQuantityString(R.plurals.transfer_saved, 2, 2))
+        assertEquals("1 file failed", resources.getQuantityString(R.plurals.transfer_failed_count, 1, 1))
+        assertEquals("3 files failed", resources.getQuantityString(R.plurals.transfer_failed_count, 3, 3))
+    }
 }

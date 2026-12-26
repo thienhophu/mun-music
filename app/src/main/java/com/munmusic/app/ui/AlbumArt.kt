@@ -54,7 +54,7 @@ fun AlbumArt(track: Track?, modifier: Modifier = Modifier) {
         )
         if (track != null) {
             val context = LocalContext.current
-            val request = remember(track.uri) {
+            val request = remember(track.uri, track.fileVersion) {
                 coverRequest(context, track).crossfade(true).build()
             }
             // Tên bài, tên album luôn nằm cạnh ảnh nên trình đọc màn hình không cần đọc ảnh.
@@ -70,21 +70,21 @@ fun AlbumArt(track: Track?, modifier: Modifier = Modifier) {
 
 /** Yêu cầu tải ảnh bìa của [track] qua ImageLoader chung. */
 fun coverRequest(context: Context, track: Track): ImageRequest.Builder =
-    ImageRequest.Builder(context).data(Cover(track.uri)).precision(Precision.INEXACT)
+    ImageRequest.Builder(context).data(Cover(track.uri, track.fileVersion)).precision(Precision.INEXACT)
 
 /** ImageLoader chung của app, biết cách đọc [Cover] qua MediaStore. */
 fun coverImageLoader(context: Context): ImageLoader {
     val covers = CoverLoader(context.contentResolver)
     return ImageLoader.Builder(context)
         .components {
-            add(Keyer<Cover> { cover, _ -> cover.uri })
+            add(Keyer<Cover> { cover, _ -> "${cover.uri}#${cover.fileVersion}" })
             add(Fetcher.Factory<Cover> { cover, options, _ -> CoverFetcher(cover, options, covers) })
         }
         .build()
 }
 
 /** Khóa theo từng file, không theo album: MediaStore gộp các file thiếu thẻ vào chung một album. */
-private data class Cover(val uri: String)
+private data class Cover(val uri: String, val fileVersion: String)
 
 private class CoverFetcher(
     private val cover: Cover,
@@ -96,7 +96,7 @@ private class CoverFetcher(
             options.size.width.pxOrElse { MAX_COVER_PX },
             options.size.height.pxOrElse { MAX_COVER_PX },
         ).coerceAtMost(MAX_COVER_PX)
-        val bitmap = covers.load(cover.uri, size) ?: throw IOException("No cover art in file")
+        val bitmap = covers.load(cover.uri, size, cover.fileVersion) ?: throw IOException("No cover art in file")
         return ImageFetchResult(
             image = bitmap.asImage(),
             // Ảnh nhỏ hơn yêu cầu nghĩa là file không có bản lớn hơn, khỏi đọc lại khi cần cỡ to.
@@ -116,14 +116,16 @@ class CoverLoader(private val read: (uri: String, size: Int, signal: Cancellatio
     private val dispatcher = Dispatchers.IO.limitedParallelism(4)
     private val withoutCover = LruCache<String, Unit>(5000)
 
-    suspend fun load(uri: String, size: Int): Bitmap? {
-        if (withoutCover[uri] != null) return null
+    suspend fun load(uri: String, size: Int, fileVersion: String = ""): Bitmap? {
+        // File được thay bằng file khác thì phải đọc lại.
+        val file = "$uri#$fileVersion"
+        if (withoutCover[file] != null) return null
         return withContext(dispatcher) {
             suspendCancellableCoroutine { continuation ->
                 val signal = CancellationSignal()
                 continuation.invokeOnCancellation { signal.cancel() }
                 val bitmap = runCatching { read(uri, size.coerceIn(1, MAX_COVER_PX), signal) }
-                if (bitmap.exceptionOrNull() is IOException && !signal.isCanceled) withoutCover.put(uri, Unit)
+                if (bitmap.exceptionOrNull() is IOException && !signal.isCanceled) withoutCover.put(file, Unit)
                 continuation.resumeWith(Result.success(bitmap.getOrNull()))
             }
         }

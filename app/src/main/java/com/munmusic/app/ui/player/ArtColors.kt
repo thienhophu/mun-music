@@ -45,7 +45,7 @@ fun backgroundFrom(argb: Int): Int {
 fun artBackground(track: Track): Color {
     val context = LocalContext.current
     var color by remember { mutableStateOf(MunColors.Background) }
-    LaunchedEffect(track.uri) {
+    LaunchedEffect(track.uri, track.fileVersion) {
         color = coverColor(context, track)?.let { Color(backgroundFrom(it)) } ?: MunColors.Background
     }
     val animated by animateColorAsState(color, tween(600), label = "artBackground")

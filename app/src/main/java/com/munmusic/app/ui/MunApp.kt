@@ -40,6 +40,7 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
+import com.munmusic.app.transfer.TransferState
 import com.munmusic.app.ui.collection.AddToPlaylistSheet
 import com.munmusic.app.ui.collection.pendingAdd
 import com.munmusic.app.ui.collection.tryChange
@@ -47,11 +48,18 @@ import com.munmusic.app.ui.library.MenuAction
 import com.munmusic.app.ui.library.TrackMenu
 import com.munmusic.app.ui.player.MiniPlayer
 import com.munmusic.app.ui.player.NowPlayingScreen
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Khung của app: các màn hình thư viện, thanh phát thu nhỏ bên dưới, và Đang phát trượt lên trên. */
 @Composable
-fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: CollectionRepository) {
+fun MunApp(
+    library: LibraryRepository,
+    player: PlayerConnection,
+    collection: CollectionRepository,
+    transfer: StateFlow<TransferState>,
+    onTransfer: (on: Boolean) -> Unit,
+) {
     val state by player.state.collectAsStateWithLifecycle()
     val current = state.current
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -92,7 +100,8 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
     LaunchedEffect(current == null) {
         if (current == null) expanded = false
     }
-    AskForNotificationsOnFirstPlay(state.isPlaying)
+    var transferAsked by rememberSaveable { mutableStateOf(false) }
+    AskForNotifications(state.isPlaying || transferAsked)
 
     Box {
         Scaffold(
@@ -129,6 +138,11 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
                 library = library,
                 collection = collection,
                 act = ::act,
+                transfer = transfer,
+                onTransfer = { on ->
+                    onTransfer(on)
+                    if (on) transferAsked = true
+                },
                 modifier = Modifier.padding(insets).consumeWindowInsets(insets),
                 playingId = current?.id,
                 onPlay = player::play,
@@ -212,16 +226,19 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: Col
     }
 }
 
-/** Hỏi một lần ở lần phát đầu tiên; đã từ chối thì không hỏi nữa. Không có quyền thì nhạc vẫn phát. */
+/**
+ * Hỏi một lần khi bắt đầu có việc chạy nền ([needed]): phát nhạc hoặc nhận nhạc. Đã từ chối thì không hỏi nữa.
+ * Không có quyền thì cả hai vẫn chạy, chỉ thiếu thông báo.
+ */
 @Composable
-private fun AskForNotificationsOnFirstPlay(isPlaying: Boolean) {
+private fun AskForNotifications(needed: Boolean) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val activity: Activity = LocalActivity.current ?: return
     var asked by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(needed) {
         val permission = Manifest.permission.POST_NOTIFICATIONS
-        if (isPlaying && !asked &&
+        if (needed && !asked &&
             activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED &&
             !activity.shouldShowRequestPermissionRationale(permission)
         ) {

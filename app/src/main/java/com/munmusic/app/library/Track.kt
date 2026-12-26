@@ -14,6 +14,8 @@ data class Track(
     val durationMs: Long,
     val relativePath: String,
     val displayName: String,
+    /** Đổi khi file ở cùng [uri] bị thay hoặc sửa, để không dùng lại ảnh bìa cũ. */
+    val fileVersion: String = "",
 ) {
     /** Khóa bền cho playlist, yêu thích: không đổi khi MediaStore cấp lại [id]. */
     val key: String get() = relativePath + displayName

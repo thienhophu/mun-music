@@ -24,7 +24,7 @@
     <string name="track_more">More options for %s</string>
 
     <string name="library_empty">No songs yet</string>
-    <string name="library_empty_detail">Copy music to your phone and it shows up here.</string>
+    <string name="library_empty_detail">Send music from your computer, or copy it to this phone. It shows up here.</string>
     <string name="library_empty_no_access">Allow music access to see the songs already on this phone.</string>
     <string name="playlists_empty">No playlists yet</string>
     <string name="favorites_empty">No favorites yet</string>
@@ -90,4 +90,36 @@
     <string name="move_down">Move down</string>
     <string name="collection_failed">Couldn\'t save the change</string>
     <string name="read_failed">Couldn\'t read your playlists and favorites</string>
+
+    <string name="add_music">Add music</string>
+    <string name="transfer_title">Add music over WiFi</string>
+    <string name="transfer_switch">Receive music</string>
+    <string name="transfer_off">Off</string>
+    <string name="transfer_starting">Turning on…</string>
+    <string name="transfer_on">Ready to receive</string>
+    <string name="transfer_intro">Send songs or whole folders from a computer on the same WiFi. Turn this on, then open the address it shows in the computer\'s browser.</string>
+    <string name="transfer_address">Open this address on your computer</string>
+    <string name="transfer_pin">Enter this PIN on the page</string>
+    <string name="transfer_pin_spoken">PIN: %s</string>
+    <string name="transfer_qr">QR code for %s</string>
+    <string name="transfer_scan">Or scan this with another phone or tablet</string>
+    <string name="transfer_warning">Only use this on WiFi you trust. Transfers are not encrypted.</string>
+    <string name="transfer_no_wifi">Connect to WiFi first</string>
+    <string name="transfer_wifi_lost">WiFi connection lost. Turn transfer back on to continue.</string>
+    <string name="transfer_not_started">Couldn\'t turn on transfer. Keep the app open and try again.</string>
+    <string name="transfer_files">Files</string>
+    <plurals name="transfer_saved">
+        <item quantity="one">%d song received</item>
+        <item quantity="other">%d songs received</item>
+    </plurals>
+    <plurals name="transfer_failed_count">
+        <item quantity="one">%d file failed</item>
+        <item quantity="other">%d files failed</item>
+    </plurals>
+    <string name="transfer_progress">%1$d%% of %2$s</string>
+    <string name="transfer_done">Saved</string>
+    <string name="transfer_channel">WiFi transfer</string>
+    <string name="transfer_notification">WiFi transfer is on</string>
+    <string name="transfer_notification_detail">Open Mun Music to see the address and PIN.</string>
+    <string name="transfer_stop">Stop</string>
 </resources>

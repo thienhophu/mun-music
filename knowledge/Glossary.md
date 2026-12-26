@@ -49,3 +49,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **XMLHttpRequest** | Cách gửi yêu cầu từ trang web, báo được tiến độ tải lên. | [[5.2 Drag and drop upload page]] |
 | **sessionStorage** | Ngăn nhớ của một tab trình duyệt, mất khi đóng tab. | [[5.2 Drag and drop upload page]] |
 | **aria-live** | Đánh dấu vùng chữ mà trình đọc màn hình tự đọc khi nội dung đổi. | [[5.2 Drag and drop upload page]] |
+| **IS_PENDING** | Cờ của MediaStore cho file đang ghi dở; app khác chưa thấy file đó. | [[5.3 Saving received files]] |
+| **WifiLock** | Yêu cầu máy không cho WiFi ngủ trong lúc đang truyền. | [[5.3 Saving received files]] |
+| **Hotspot** | Điện thoại tự phát WiFi cho máy khác nối vào. | [[5.3 Saving received files]] |
+| **Instrumented test** | Test chạy ngay trên điện thoại, dùng Android thật. | [[5.3 Saving received files]] |
+| **Loopback** | Địa chỉ `127.0.0.1`, máy tự nói chuyện với chính nó, không qua WiFi. | [[5.3 Saving received files]] |

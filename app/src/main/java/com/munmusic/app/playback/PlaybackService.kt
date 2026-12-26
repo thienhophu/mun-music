@@ -1,34 +1,53 @@
 package com.munmusic.app.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ControllerInfo
+import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.munmusic.app.MainActivity
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
-import com.munmusic.app.library.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 private const val MESSAGE = "message"
 private const val MESSAGE_ID = "messageId"
@@ -64,7 +83,9 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        val library = (application as MunMusicApp).container.library
+        val container = (application as MunMusicApp).container
+        val library = container.library
+        val car = CarLibrary(library::awaitLoaded, container.collection, this, library.index)
         val exo = ExoPlayer.Builder(this)
             // File AAC và MP3 không có mục lục vẫn tua được, và có tổng thời gian.
             .setMediaSourceFactory(
@@ -102,13 +123,23 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_note) },
         )
-        session = MediaLibrarySession.Builder(this, player, SessionCallback(scope) { library.index.value.track(it) })
+        session = MediaLibrarySession.Builder(this, player, SessionCallback(scope, car))
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+            .setMediaButtonPreferences(modeButtons(this, player))
             .build()
+        player.addListener(
+            object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.containsAny(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
+                        session?.setMediaButtonPreferences(modeButtons(this@PlaybackService, player))
+                    }
+                }
+            },
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -124,40 +155,255 @@ class PlaybackService : MediaLibraryService() {
     }
 }
 
+private const val SHUFFLE = "com.munmusic.app.SHUFFLE"
+private const val REPEAT = "com.munmusic.app.REPEAT"
+
+/** Lệnh riêng, không dùng lệnh có sẵn của trình phát: màn hình xe chỉ hiện nút mang lệnh riêng. */
+private val MODE_COMMANDS = listOf(SHUFFLE, REPEAT).map { SessionCommand(it, Bundle.EMPTY) }
+
+/** Nút trộn bài và lặp lại trên xe và trong thông báo, vẽ theo trạng thái lúc này của [player]. */
 @OptIn(UnstableApi::class)
-internal class SessionCallback(private val scope: CoroutineScope, private val findTrack: (Long) -> Track?) :
+internal fun modeButtons(context: Context, player: Player): List<CommandButton> {
+    fun button(command: SessionCommand, icon: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
+        .setSessionCommand(command)
+        .setDisplayName(context.getString(name))
+        .setSlots(slot, CommandButton.SLOT_OVERFLOW)
+        .build()
+
+    val shuffle = if (player.shuffleModeEnabled) {
+        CommandButton.ICON_SHUFFLE_ON to R.string.shuffle_on
+    } else {
+        CommandButton.ICON_SHUFFLE_OFF to R.string.shuffle_off
+    }
+    val repeat = when (player.repeatMode) {
+        Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL to R.string.repeat_mode_all
+        Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to R.string.repeat_mode_one
+        else -> CommandButton.ICON_REPEAT_OFF to R.string.repeat_mode_off
+    }
+    return listOf(
+        button(MODE_COMMANDS[0], shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY),
+        button(MODE_COMMANDS[1], repeat.first, repeat.second, CommandButton.SLOT_FORWARD_SECONDARY),
+    )
+}
+
+/**
+ * App cũ nối kiểu cũ và không xin theo trang thì chỉ nhận bấy nhiêu mục: cả danh sách nằm trong một gói gửi giữa hai
+ * tiến trình, Media3 cắt ở 256 KB. Android Auto thuộc loại này. Hàng chờ thì vẫn đủ mọi bài.
+ */
+private const val MAX_UNPAGED = 500
+
+/** Mọi thứ controller gửi tới đều không tin được. Yêu cầu sai thì trả lỗi, không ném ra ngoài và không đổi hàng chờ. */
+@OptIn(UnstableApi::class)
+internal class SessionCallback(private val scope: CoroutineScope, private val car: CarLibrary) :
     MediaLibrarySession.Callback {
 
-    /** Chỉ app này, hệ thống, thông báo phát nhạc và Android Auto được điều khiển. */
-    override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-        val allowed = controller.uid == Process.myUid() ||
-            controller.isTrusted ||
-            session.isMediaNotificationController(controller) ||
-            session.isAutoCompanionController(controller)
-        return if (allowed) super.onConnect(session, controller) else MediaSession.ConnectionResult.reject()
+    /** Mỗi danh sách đang có người theo dõi một job, để báo khi nội dung đổi. */
+    private val watches = ConcurrentHashMap<String, Job>()
+
+    /**
+     * Chỉ app này, nơi được hệ thống tin cậy (giao diện hệ thống, Bluetooth, app có quyền đọc thông báo) và Android
+     * Auto được nối. Phía ngoài app không được đổi những thứ xe và tai nghe không cần, ví dụ cách chọn track,
+     * vì nó tắt được audio offload.
+     */
+    override fun onConnect(session: MediaSession, controller: ControllerInfo): MediaSession.ConnectionResult {
+        val own = controller.uid == Process.myUid()
+        if (!own && !controller.isTrusted && !isAndroidAuto(session, controller)) {
+            return MediaSession.ConnectionResult.reject()
+        }
+        val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            .apply { MODE_COMMANDS.forEach(::add) }
+            .build()
+        val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+        return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+            .setAvailableSessionCommands(sessionCommands)
+            .setAvailablePlayerCommands(
+                if (own) playerCommands else playerCommands.buildUpon().removeAll(*NOT_FOR_OTHER_APPS).build(),
+            )
+            .build()
+    }
+
+    /**
+     * Media3 chỉ so tên gói, nên phải xem tên đó đã được đối chiếu với uid chưa. Trước Android 13 Media3 không đối
+     * chiếu được trên đường điều khiển kiểu cũ; nơi đó chỉ app đã qua được lúc mở thư viện mới tới được.
+     */
+    private fun isAndroidAuto(session: MediaSession, controller: ControllerInfo): Boolean {
+        val cannotVerify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
+            controller.controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION
+        return session.isAutoCompanionController(controller) && (controller.isPackageNameVerified || cannotVerify)
+    }
+
+    override fun onCustomCommand(
+        session: MediaSession,
+        controller: ControllerInfo,
+        customCommand: SessionCommand,
+        args: Bundle,
+    ): ListenableFuture<SessionResult> {
+        val player = session.player
+        when (customCommand.customAction) {
+            SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
+            else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    /** Trả ngay, không chờ thư viện: Media3 giữ luồng chính tới khi có câu trả lời này. */
+    override fun onGetLibraryRoot(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(LibraryResult.ofItem(car.root, null))
+
+    override fun onGetItem(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        mediaId: String,
+    ): ListenableFuture<LibraryResult<MediaItem>> =
+        answer { car.item(mediaId)?.let { LibraryResult.ofItem(it, null) } }
+
+    override fun onGetChildren(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+        answer { car.children(parentId, page, browser.limit(pageSize))?.let { LibraryResult.ofItemList(it, params) } }
+
+    override fun onSearch(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        query: String,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> = answer {
+        car.searchCount(query)?.let {
+            session.notifySearchResultChanged(browser, query, it, params)
+            LibraryResult.ofVoid(params)
+        }
+    }
+
+    override fun onGetSearchResult(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+        answer { car.searchResults(query, page, browser.limit(pageSize))?.let { LibraryResult.ofItemList(it, params) } }
+
+    override fun onSubscribe(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> {
+        watch(session, parentId)
+        return super.onSubscribe(session, browser, parentId, params)
+    }
+
+    /**
+     * Báo cho nơi đang mở [parentId] mỗi khi nội dung của nó đổi; hết người mở thì thôi. Mọi thay đổi của [watches]
+     * đi qua compute, để người vừa mở không bị gắn vào một job sắp dừng.
+     */
+    private fun watch(session: MediaLibrarySession, parentId: String) {
+        val job = watches.compute(parentId) { _, running ->
+            running?.takeIf { it.isActive } ?: scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    car.changesOf(parentId).collect { count ->
+                        val watched = watches.computeIfPresent(parentId) { _, job ->
+                            job.takeIf { session.getSubscribedControllers(parentId).isNotEmpty() }
+                        }
+                        if (watched == null) cancel() else session.notifyChildrenChanged(parentId, count, null)
+                    }
+                    watches.remove(parentId, coroutineContext.job)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("PlaybackService", "Stopped watching a list", e)
+                }
+            }
+        }
+        job?.start()
     }
 
     override fun onAddMediaItems(
         mediaSession: MediaSession,
-        controller: MediaSession.ControllerInfo,
+        controller: ControllerInfo,
         mediaItems: List<MediaItem>,
     ): ListenableFuture<List<MediaItem>> = scope.future { resolve(mediaItems, C.INDEX_UNSET).items }
 
+    /** Một bài chọn trên xe, hoặc một câu nói, thì thành cả danh sách; hàng chờ do app gửi thì giữ nguyên. */
     override fun onSetMediaItems(
         mediaSession: MediaSession,
-        controller: MediaSession.ControllerInfo,
+        controller: ControllerInfo,
         mediaItems: List<MediaItem>,
         startIndex: Int,
         startPositionMs: Long,
-    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-        val queue = resolve(mediaItems, startIndex)
-        MediaSession.MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)
+    ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
+        val only = mediaItems.singleOrNull()
+        val query = only?.requestMetadata?.searchQuery
+        val picked = when {
+            only == null || only.mediaId.toLongOrNull() != null -> null
+            query != null -> car.queueForSearch(query) ?: refuse()
+            else -> car.queueFor(only.mediaId) ?: refuse()
+        }
+        if (picked != null) {
+            MediaItemsWithStartPosition(picked.tracks.map { it.toMediaItem() }, picked.startIndex, startPositionMs)
+        } else {
+            val queue = resolve(mediaItems, startIndex)
+            MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)
+        }
+    }
+
+    /** Bấm phát khi hàng chờ còn trống, ví dụ vừa lên xe: mọi bài, từ bài đầu. */
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
+        val songs = car.queueForSearch("") ?: refuse()
+        // Không phải để phát thì chỉ là hỏi bài nào sẽ phát.
+        val needed = if (isForPlayback) songs.tracks else songs.tracks.take(1)
+        MediaItemsWithStartPosition(needed.map { it.toMediaItem() }, 0, C.TIME_UNSET)
     }
 
     /** Không còn bài nào hợp lệ thì báo lỗi, để hàng chờ đang phát được giữ nguyên. */
-    private fun resolve(items: List<MediaItem>, startIndex: Int): ResolvedQueue {
-        val queue = resolveQueue(items, startIndex, findTrack)
-        if (queue.items.isEmpty() && items.isNotEmpty()) throw UnsupportedOperationException("Unknown media items")
+    private suspend fun resolve(items: List<MediaItem>, startIndex: Int): ResolvedQueue {
+        val index = car.index() ?: refuse()
+        val queue = resolveQueue(items, startIndex, index::track)
+        if (queue.items.isEmpty() && items.isNotEmpty()) refuse()
         return queue
+    }
+
+    private fun refuse(): Nothing = throw UnsupportedOperationException("Unknown media items")
+
+    /** null từ [block] nghĩa là id, câu tìm hay số trang không hợp lệ. */
+    private fun <T : Any> answer(block: suspend () -> LibraryResult<T>?): ListenableFuture<LibraryResult<T>> =
+        scope.future {
+            try {
+                block() ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("PlaybackService", "Could not answer a browser", e)
+                LibraryResult.ofError(SessionError.ERROR_UNKNOWN)
+            }
+        }
+
+    private fun ControllerInfo.limit(pageSize: Int) =
+        if (controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION) minOf(pageSize, MAX_UNPAGED) else pageSize
+
+    private companion object {
+        val NOT_FOR_OTHER_APPS = intArrayOf(
+            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,
+            Player.COMMAND_SET_PLAYLIST_METADATA,
+            Player.COMMAND_SET_VIDEO_SURFACE,
+            Player.COMMAND_SET_AUDIO_ATTRIBUTES,
+            Player.COMMAND_SET_VOLUME,
+            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+            Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+        )
     }
 }

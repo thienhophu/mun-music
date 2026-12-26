@@ -207,11 +207,7 @@ class PlayerConnection(
     fun toggleShuffle() = run { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
     fun cycleRepeat() = run {
-        it.repeatMode = when (it.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
+        it.repeatMode = nextRepeatMode(it.repeatMode)
     }
 
     /** Chỉ xóa đúng [message] đã hiện: thông báo mới hơn tới trong lúc đó vẫn chờ hiện. */
@@ -252,6 +248,13 @@ class PlayerConnection(
 @OptIn(UnstableApi::class)
 private fun Player.readQueue(index: LibraryIndex): List<QueueEntry> =
     currentTimeline.playOrder(shuffleModeEnabled).map { QueueEntry(it, index.trackOf(getMediaItemAt(it))) }
+
+/** Thứ tự khi bấm nút lặp lại, giống nhau trong app và trên xe. */
+internal fun nextRepeatMode(mode: Int): Int = when (mode) {
+    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+    else -> Player.REPEAT_MODE_OFF
+}
 
 /** Thông tin mới nhất của bài; bài đã rời thư viện thì giữ thông tin lúc đưa vào hàng chờ. */
 private fun LibraryIndex.trackOf(item: MediaItem): Track =

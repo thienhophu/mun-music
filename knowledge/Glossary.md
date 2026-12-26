@@ -12,7 +12,11 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[4.1 Background playback with Media3]] |
 | **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[4.2 Audio offload]] |
 | **Gapless** | Phát nối hai bài liền nhau, không chèn khoảng lặng. | [[4.2 Audio offload]] |
-| **Desktop Head Unit** | Màn hình xe giả lập trên PC để thử Android Auto. | [[1.2 Implementation plan]] |
+| **Desktop Head Unit** | Màn hình xe giả lập trên PC để thử Android Auto. | [[4.3 Android Auto]] |
+| **Android Auto** | App trên điện thoại đưa nhạc, bản đồ lên màn hình xe. | [[4.3 Android Auto]] |
+| **MediaBrowser** | Phía hỏi danh sách nhạc từ MediaSession, ví dụ Android Auto. | [[4.3 Android Auto]] |
+| **ContentProvider** | Cửa để app khác đọc dữ liệu của app qua địa chỉ `content://`. | [[4.3 Android Auto]] |
+| **Playback resumption** | Bấm phát khi hàng chờ còn trống, app tự chọn nhạc để phát. | [[4.3 Android Auto]] |
 | **Gradle** | Công cụ build: tải thư viện, biên dịch, chạy test, đóng gói. | [[2.1 Project setup and build]] |
 | **Gradle wrapper** | Script `gradlew` đi kèm repo, tự tải đúng phiên bản Gradle. | [[2.1 Project setup and build]] |
 | **AGP** | Android Gradle Plugin, phần giúp Gradle build được app Android. | [[2.1 Project setup and build]] |

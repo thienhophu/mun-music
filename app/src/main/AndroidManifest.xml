@@ -44,6 +44,17 @@
             </intent-filter>
         </service>
 
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- exported: app trên xe không có quyền đọc nhạc nên lấy ảnh bìa ở đây. Chỉ đọc, chỉ ảnh bìa. -->
+        <provider
+            android:name=".playback.ArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <service
             android:name=".transfer.TransferService"
             android:exported="false"

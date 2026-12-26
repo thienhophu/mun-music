@@ -2,7 +2,6 @@ package com.munmusic.app.playback
 
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -21,7 +20,7 @@ internal fun Track.toMediaItem(): MediaItem {
     return MediaItem.Builder()
         .setMediaId(id.toString())
         .setUri(mediaUri)
-        // URI phát không đi qua MediaController, nên gửi kèm một bản ở đây.
+        // URI phát không đi qua MediaController, nên gửi kèm một bản để giao diện đọc lại.
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(mediaUri).build())
         .setMediaMetadata(
             MediaMetadata.Builder()
@@ -33,6 +32,7 @@ internal fun Track.toMediaItem(): MediaItem {
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                 .setIsPlayable(true)
                 .setIsBrowsable(false)
+                .setArtworkUri(artUri(this))
                 .setExtras(
                     Bundle().apply {
                         putLong(ALBUM_ID, albumId)
@@ -64,14 +64,11 @@ internal fun MediaItem.toTrack(): Track {
 }
 
 /**
- * Item phát được từ [item] do một controller gửi tới, hoặc null khi phải từ chối.
- * Chỉ nhận bài có trong thư viện hoặc URI nhạc của MediaStore, không bao giờ mở URI lạ.
+ * Item phát được từ [item] do một controller gửi tới, hoặc null khi phải từ chối. Chỉ dùng id để tìm bài trong thư
+ * viện: tên, ảnh bìa và mọi URI controller gửi kèm đều bị bỏ.
  */
-internal fun resolveItem(item: MediaItem, findTrack: (Long) -> Track?): MediaItem? {
-    item.mediaId.toLongOrNull()?.let(findTrack)?.let { return it.toMediaItem() }
-    val uri = item.requestMetadata.mediaUri?.takeIf(::isMediaStoreAudio) ?: return null
-    return item.buildUpon().setUri(uri).build()
-}
+internal fun resolveItem(item: MediaItem, findTrack: (Long) -> Track?): MediaItem? =
+    trackIdOf(item.mediaId)?.let(findTrack)?.toMediaItem()
 
 internal class ResolvedQueue(val items: List<MediaItem>, val startIndex: Int)
 
@@ -89,12 +86,4 @@ internal fun resolveQueue(items: List<MediaItem>, startIndex: Int, findTrack: (L
         (startIndex - refusedBefore).coerceIn(0, (accepted.size - 1).coerceAtLeast(0))
     }
     return ResolvedQueue(accepted, start)
-}
-
-/** Đúng dạng `content://media/<volume>/audio/media/<id>`, không thừa phần nào. */
-private fun isMediaStoreAudio(uri: Uri): Boolean {
-    val path = uri.pathSegments
-    return uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY &&
-        uri.query == null && uri.fragment == null &&
-        path.size == 4 && path[1] == "audio" && path[2] == "media" && path[3].toLongOrNull() != null
 }

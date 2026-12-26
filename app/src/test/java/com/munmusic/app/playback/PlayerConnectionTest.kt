@@ -31,7 +31,7 @@ class PlayerConnectionTest {
     private val player = QueuePlayer(testExoPlayer { it.mediaId in missing })
     private val session = MediaSession.Builder(context, player)
         .setCallback(object : MediaSession.Callback {
-            private val real = SessionCallback(scope) { library.value.track(it) }
+            private val real = SessionCallback(scope, testCarLibrary(library))
             override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: List<MediaItem>) =
                 real.onAddMediaItems(s, c, items)
 

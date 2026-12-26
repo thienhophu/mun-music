@@ -111,7 +111,7 @@ fun rememberAudioAccess(onGranted: () -> Unit): AudioAccess {
     }
 }
 
-private fun Context.canReadAudio() =
+internal fun Context.canReadAudio() =
     checkSelfPermission(AUDIO_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.openAppSettings() =

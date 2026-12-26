@@ -10,7 +10,12 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.room.Room
+import com.munmusic.app.collection.CollectionDb
+import com.munmusic.app.collection.CollectionRepository
+import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -43,6 +48,12 @@ internal fun testExoPlayer(isMissing: (MediaItem) -> Boolean = { false }): ExoPl
         .setMediaSourceFactory(factory)
         .build()
 }
+
+/** Playlist và yêu thích nằm trong [db], mặc định là trống. */
+internal fun testCarLibrary(
+    library: StateFlow<LibraryIndex>,
+    db: CollectionDb = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), CollectionDb::class.java).build(),
+) = CarLibrary({ library.value }, CollectionRepository(db, library), RuntimeEnvironment.getApplication(), library)
 
 /** Chạy việc trên luồng chính tới khi [condition] đúng, vì trình phát làm việc ở luồng riêng. */
 internal fun waitUntil(what: String, condition: () -> Boolean) {

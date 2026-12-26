@@ -16,15 +16,16 @@ class LibraryIndex(tracks: List<Track>) {
     private val searchTexts: List<String>
 
     private val byId: Map<Long, Track>
+    private val byKey: Map<String, Track>
 
     init {
-        // Collator không an toàn khi nhiều luồng dùng chung, nên mỗi lần dựng index tạo một cái riêng.
-        val vietnamese = Collator.getInstance(Locale.forLanguageTag("vi-VN"))
+        val vietnamese = vietnameseCollator()
         val byTitle = Comparator<Track> { a, b -> vietnamese.compare(a.title, b.title) }
 
         this.tracks = tracks.sortedWith(byTitle)
         searchTexts = this.tracks.map { fold("${it.title} ${it.artist} ${it.album}") }
         byId = tracks.associateBy { it.id }
+        byKey = tracks.associateBy { it.key }
 
         folders = this.tracks.groupBy { it.relativePath }
             .map { (path, group) -> Folder(path, group) }
@@ -33,6 +34,9 @@ class LibraryIndex(tracks: List<Track>) {
 
     fun track(id: Long): Track? = byId[id]
 
+    /** Tìm theo [Track.key], cho playlist và yêu thích. */
+    fun trackByKey(key: String): Track? = byKey[key]
+
     /** Bài có đủ mọi từ của [query] trong tên bài, nghệ sĩ hoặc album; không phân biệt dấu và hoa thường. */
     fun search(query: String): List<Track> {
         val words = fold(query).split(WHITESPACE).filter { it.isNotEmpty() }
@@ -40,6 +44,9 @@ class LibraryIndex(tracks: List<Track>) {
         return tracks.filterIndexed { i, _ -> words.all { it in searchTexts[i] } }
     }
 }
+
+/** Thứ tự chữ cái tiếng Việt. Collator không an toàn khi nhiều luồng dùng chung, nên mỗi nơi tạo một cái riêng. */
+fun vietnameseCollator(): Collator = Collator.getInstance(Locale.forLanguageTag("vi-VN"))
 
 /** "Đen Vâu" thành "den vau". */
 private fun fold(text: String): String =

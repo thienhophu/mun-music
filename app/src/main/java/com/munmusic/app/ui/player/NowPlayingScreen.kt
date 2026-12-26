@@ -67,14 +67,22 @@ import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.playback.PlayerState
 import com.munmusic.app.ui.AlbumArt
 import com.munmusic.app.ui.SecondaryText
-import com.munmusic.app.ui.library.formatDuration
+import com.munmusic.app.ui.formatDuration
 import com.munmusic.app.ui.theme.MunColors
 import kotlinx.coroutines.delay
 
 private const val POSITION_STEP_MS = 500L
 
 @Composable
-fun NowPlayingScreen(track: Track, state: PlayerState, player: PlayerConnection, onClose: () -> Unit) {
+fun NowPlayingScreen(
+    track: Track,
+    state: PlayerState,
+    player: PlayerConnection,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val heart: @Composable () -> Unit = { FavoriteButton(favorite, onToggleFavorite) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.now_playing)
 
@@ -92,14 +100,14 @@ fun NowPlayingScreen(track: Track, state: PlayerState, player: PlayerConnection,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Cover(track, Modifier.fillMaxHeight())
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Details(track, state, player) }
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Details(track, state, player, heart) }
                     }
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         Cover(track)
                     }
                     Column(Modifier.padding(horizontal = 24.dp)) {
-                        Details(track, state, player)
+                        Details(track, state, player, heart)
                         Spacer(Modifier.height(24.dp))
                     }
                 }
@@ -143,14 +151,24 @@ private fun Cover(track: Track, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ColumnScope.Details(track: Track, state: PlayerState, player: PlayerConnection) {
-    Text(
-        text = track.title,
-        style = MaterialTheme.typography.headlineSmall,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-    SecondaryText(track.artist)
+private fun ColumnScope.Details(
+    track: Track,
+    state: PlayerState,
+    player: PlayerConnection,
+    heart: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            SecondaryText(track.artist)
+        }
+        heart()
+    }
     // Luôn giữ chỗ một dòng để các nút không nhảy khi nhãn hiện ra.
     Text(
         text = state.quality.orEmpty(),
@@ -289,5 +307,19 @@ private fun ModeButton(@DrawableRes icon: Int, label: String, mode: String, acti
             tint = if (active) MunColors.Accent else MunColors.TextSecondary,
         )
         if (active) Box(Modifier.offset(y = 17.dp).size(4.dp).background(MunColors.Accent, CircleShape))
+    }
+}
+
+/** Tim đặc và màu nhấn là "đã đánh dấu"; hình khác nhau nên không chỉ phân biệt bằng màu. */
+@Composable
+private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit) {
+    val label = stringResource(R.string.favorite)
+    val mode = stringResource(if (favorite) R.string.favorite_on else R.string.favorite_off)
+    IconButton(onClick = onToggle, modifier = Modifier.semantics { stateDescription = mode }) {
+        Icon(
+            painter = painterResource(if (favorite) R.drawable.ic_heart_filled else R.drawable.ic_heart),
+            contentDescription = label,
+            tint = if (favorite) MunColors.Accent else MunColors.TextSecondary,
+        )
     }
 }

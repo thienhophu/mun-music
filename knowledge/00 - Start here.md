@@ -20,6 +20,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 3. **Thư viện nhạc**
    - [[3.1 Grouping and Vietnamese search]]: nhóm theo thư mục, sắp tên tiếng Việt và tìm không dấu
    - [[3.2 Reading music with MediaStore]]: đọc nhạc trong máy, xin quyền, ảnh bìa
+   - [[3.3 Playlists and favorites with Room]]: lưu playlist, yêu thích, đổi thứ tự
 4. **Phát nhạc**
    - [[4.1 Background playback with Media3]]: phát nền, hàng chờ, trộn bài, bỏ qua file hỏng
 

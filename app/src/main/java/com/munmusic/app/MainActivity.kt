@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MunTheme {
-                MunApp(container.library, container.player)
+                MunApp(container.library, container.player, container.collection)
             }
         }
     }

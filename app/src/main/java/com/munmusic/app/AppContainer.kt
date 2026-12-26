@@ -3,6 +3,8 @@ package com.munmusic.app
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.session.SessionToken
+import com.munmusic.app.collection.CollectionDb
+import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.playback.PlaybackService
@@ -20,6 +22,8 @@ class AppContainer(context: Context) {
     private val scanner = MediaStoreScanner(appContext.contentResolver)
 
     val library = LibraryRepository(scanner::scan, scanner.changes, appScope)
+
+    val collection = CollectionRepository(CollectionDb.open(appContext), library.index)
 
     val player = PlayerConnection(
         appContext,

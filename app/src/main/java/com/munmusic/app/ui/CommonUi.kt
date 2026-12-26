@@ -1,6 +1,7 @@
 package com.munmusic.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -60,7 +63,12 @@ internal fun topBarInsets(): WindowInsets =
 
 /** Thông báo ngắn giữa màn hình; cuộn được để không bị cắt khi chữ to hoặc màn hình thấp. */
 @Composable
-internal fun EmptyState(title: String, modifier: Modifier = Modifier, detail: String? = null) {
+internal fun EmptyState(
+    title: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -87,6 +95,16 @@ internal fun EmptyState(title: String, modifier: Modifier = Modifier, detail: St
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        if (action != null) Box(Modifier.padding(top = 16.dp)) { action() }
+    }
+}
+
+/** Đang chờ dữ liệu, khác với [EmptyState]: chưa biết là có hay không. */
+@Composable
+internal fun LoadingState(modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.loading)
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.semantics { contentDescription = label })
     }
 }
 
@@ -94,15 +112,16 @@ internal fun EmptyState(title: String, modifier: Modifier = Modifier, detail: St
 @Composable
 internal fun MediaRow(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     onClick: () -> Unit,
     leading: @Composable () -> Unit,
     isCurrent: Boolean = false,
     trailing: @Composable () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val currentLabel = stringResource(R.string.current_track)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {
@@ -132,8 +151,16 @@ internal fun MediaRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            SecondaryText(subtitle)
+            if (subtitle != null) SecondaryText(subtitle)
         }
         trailing()
     }
+}
+
+/** "3:05", hoặc "1:02:09" khi dài hơn một tiếng. */
+internal fun formatDuration(ms: Long): String {
+    val seconds = ms / 1000
+    val tail = "%02d".format(seconds % 60)
+    val minutes = seconds / 60
+    return if (minutes < 60) "$minutes:$tail" else "${minutes / 60}:${"%02d".format(minutes % 60)}:$tail"
 }

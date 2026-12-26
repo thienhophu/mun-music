@@ -42,10 +42,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
+import com.munmusic.app.collection.PlaylistInfo
 import com.munmusic.app.library.Folder
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
 import com.munmusic.app.ui.EmptyState
+import com.munmusic.app.ui.LoadingState
+import com.munmusic.app.ui.collection.PlaylistsTab
 import com.munmusic.app.ui.MediaRow
 import com.munmusic.app.ui.theme.MunColors
 import com.munmusic.app.ui.topBarInsets
@@ -69,6 +72,10 @@ fun LibraryScreen(
     onFolder: (Folder) -> Unit,
     onSearch: () -> Unit,
     onAccessGranted: () -> Unit,
+    playlists: List<PlaylistInfo>?,
+    favorites: List<Track>?,
+    onPlaylist: (id: Long) -> Unit,
+    onCreatePlaylist: (name: String) -> Unit,
 ) {
     val access = rememberAudioAccess(onAccessGranted)
     val pager = rememberPagerState { LibraryTab.entries.size }
@@ -103,16 +110,26 @@ fun LibraryScreen(
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 val tab = LibraryTab.entries[page]
                 when {
-                    tab == LibraryTab.Playlists -> EmptyState(stringResource(R.string.playlists_empty))
-                    tab == LibraryTab.Favorites -> EmptyState(stringResource(R.string.favorites_empty))
-                    index.tracks.isEmpty() -> if (loaded) {
-                        EmptyState(
-                            title = stringResource(R.string.library_empty),
-                            detail = stringResource(
-                                if (access.granted) R.string.library_empty_detail else R.string.library_empty_no_access,
-                            ),
+                    // Lần quét đầu chưa xong thì chưa biết có bài hay không, kể cả bài trong playlist.
+                    !loaded -> LoadingState()
+                    tab == LibraryTab.Playlists ->
+                        PlaylistsTab(playlists, listPadding, onPlaylist, onCreatePlaylist)
+                    tab == LibraryTab.Favorites -> when {
+                        favorites == null -> LoadingState()
+                        favorites.isEmpty() -> EmptyState(
+                            title = stringResource(R.string.favorites_empty),
+                            detail = stringResource(R.string.favorites_empty_detail),
                         )
+                        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
+                            trackItems(favorites, playingId, onPlay, onMore)
+                        }
                     }
+                    index.tracks.isEmpty() -> EmptyState(
+                        title = stringResource(R.string.library_empty),
+                        detail = stringResource(
+                            if (access.granted) R.string.library_empty_detail else R.string.library_empty_no_access,
+                        ),
+                    )
                     tab == LibraryTab.Songs -> LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding) {
                         trackItems(index.tracks, playingId, onPlay, onMore)
                     }

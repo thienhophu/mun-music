@@ -39,6 +39,7 @@ import com.munmusic.app.ui.AlbumArt
 import com.munmusic.app.ui.BackButton
 import com.munmusic.app.ui.EmptyState
 import com.munmusic.app.ui.MediaRow
+import com.munmusic.app.ui.formatDuration
 import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.theme.MunColors
 import com.munmusic.app.ui.topBarInsets
@@ -126,14 +127,23 @@ fun LazyListScope.trackItems(
 }
 
 @Composable
-fun TrackRow(track: Track, isPlaying: Boolean, onClick: () -> Unit, onMore: () -> Unit) {
+fun TrackRow(
+    track: Track,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    beforeMore: @Composable () -> Unit = {},
+) {
     MediaRow(
         title = track.title,
         subtitle = stringResource(R.string.joined, track.artist, formatDuration(track.durationMs)),
         isCurrent = isPlaying,
         onClick = onClick,
+        modifier = modifier,
         leading = { AlbumArt(track, Modifier.size(52.dp).clip(RoundedCornerShape(4.dp))) },
         trailing = {
+            beforeMore()
             IconButton(onClick = onMore) {
                 Icon(
                     painter = painterResource(R.drawable.ic_more),
@@ -143,12 +153,4 @@ fun TrackRow(track: Track, isPlaying: Boolean, onClick: () -> Unit, onMore: () -
             }
         },
     )
-}
-
-/** "3:05", hoặc "1:02:09" khi dài hơn một tiếng. */
-internal fun formatDuration(ms: Long): String {
-    val seconds = ms / 1000
-    val tail = "%02d".format(seconds % 60)
-    val minutes = seconds / 60
-    return if (minutes < 60) "$minutes:$tail" else "${minutes / 60}:${"%02d".format(minutes % 60)}:$tail"
 }

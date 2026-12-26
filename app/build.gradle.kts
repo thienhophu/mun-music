@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -29,6 +30,11 @@ android {
     }
 }
 
+// Room ghi lược đồ database ra file JSON để lần đổi phiên bản sau viết được migration; file này được commit.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
@@ -42,6 +48,9 @@ dependencies {
     implementation(libs.palette)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.guava)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

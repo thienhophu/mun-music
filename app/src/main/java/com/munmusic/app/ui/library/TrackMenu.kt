@@ -30,10 +30,20 @@ import com.munmusic.app.ui.MunSheet
 import com.munmusic.app.ui.SecondaryText
 import kotlinx.coroutines.launch
 
+/** Mục riêng của một màn hình, thêm vào cuối menu bài. */
+data class MenuAction(@StringRes val label: Int, val run: () -> Unit)
+
 /** Menu của một bài, mở từ nút ba chấm trong danh sách. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackMenu(track: Track, onPlayNext: () -> Unit, onAddToQueue: () -> Unit, onDismiss: () -> Unit) {
+fun TrackMenu(
+    track: Track,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDismiss: () -> Unit,
+    extras: List<MenuAction> = emptyList(),
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val tap = remember(track) { Once() }
@@ -59,6 +69,8 @@ fun TrackMenu(track: Track, onPlayNext: () -> Unit, onAddToQueue: () -> Unit, on
             HorizontalDivider()
             MenuItem(R.string.play_next) { choose(onPlayNext) }
             MenuItem(R.string.add_to_queue) { choose(onAddToQueue) }
+            MenuItem(R.string.add_to_playlist) { choose(onAddToPlaylist) }
+            extras.forEach { MenuItem(it.label) { choose(it.run) } }
         }
     }
 }

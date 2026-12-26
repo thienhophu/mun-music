@@ -24,7 +24,7 @@ class MediaStoreScannerTest {
         )
         val cursor = MatrixCursor(columns)
         rows.forEach { row -> cursor.addRow(columns.map { (usual + row)[it] }) }
-        return readTracks(cursor)
+        return cursor.use(::readTracks)
     }
 
     @Test fun readsEveryField() = assertEquals(

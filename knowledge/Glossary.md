@@ -34,3 +34,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Audio focus** | Quy tắc nhường tiếng giữa các app, ví dụ dừng nhạc khi có cuộc gọi. | [[4.1 Background playback with Media3]] |
 | **Wake lock** | Yêu cầu máy không ngủ hẳn trong lúc còn việc phải làm. | [[4.1 Background playback with Media3]] |
 | **Palette** | Thư viện lấy các màu nổi bật từ một ảnh. | [[4.1 Background playback with Media3]] |
+| **Room** | Thư viện database của Android, đặt trên SQLite. | [[3.3 Playlists and favorites with Room]] |
+| **DAO** | Interface liệt kê các câu truy vấn database. | [[3.3 Playlists and favorites with Room]] |
+| **KSP** | Công cụ đọc annotation lúc build rồi sinh thêm code. | [[3.3 Playlists and favorites with Room]] |
+| **Transaction** | Một nhóm thay đổi database: hoặc xong cả, hoặc không đổi gì. | [[3.3 Playlists and favorites with Room]] |
+| **Migration** | Đoạn chuyển dữ liệu cũ sang lược đồ database mới. | [[3.3 Playlists and favorites with Room]] |

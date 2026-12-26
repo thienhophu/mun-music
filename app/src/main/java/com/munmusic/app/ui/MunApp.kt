@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,27 +35,48 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.munmusic.app.R
+import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
+import com.munmusic.app.ui.collection.AddToPlaylistSheet
+import com.munmusic.app.ui.library.MenuAction
 import com.munmusic.app.ui.library.TrackMenu
 import com.munmusic.app.ui.player.MiniPlayer
 import com.munmusic.app.ui.player.NowPlayingScreen
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Khung của app: các màn hình thư viện, thanh phát thu nhỏ bên dưới, và Đang phát trượt lên trên. */
 @Composable
-fun MunApp(library: LibraryRepository, player: PlayerConnection) {
+fun MunApp(library: LibraryRepository, player: PlayerConnection, collection: CollectionRepository) {
     val state by player.state.collectAsStateWithLifecycle()
     val current = state.current
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var menuFor by remember { mutableStateOf<Track?>(null) }
+    var menuFor by remember { mutableStateOf<Pair<Track, List<MenuAction>>?>(null) }
+    // Giữ id để hộp chọn playlist còn nguyên khi xoay máy.
+    var addingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val favoriteKeys by collection.favoriteKeys.collectAsStateWithLifecycle(emptySet())
 
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun announce(text: String) {
         snackbars.currentSnackbarData?.dismiss()
         scope.launch { snackbars.showSnackbar(text) }
+    }
+
+    val failed = stringResource(R.string.collection_failed)
+    fun act(block: suspend CollectionRepository.() -> Unit) {
+        scope.launch {
+            try {
+                // Xoay máy hủy scope của giao diện; việc ghi đã bắt đầu thì vẫn làm cho xong.
+                withContext(NonCancellable) { collection.block() }
+            } catch (e: Exception) {
+                Log.w("MunApp", "Could not change playlists or favorites", e)
+                announce(failed)
+            }
+        }
     }
 
     LaunchedEffect(state.message) {
@@ -87,10 +109,12 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection) {
             // Màn hình con không chừa lề đáy lần nữa cho phần thanh thu nhỏ đã chiếm.
             MunNavHost(
                 library = library,
+                collection = collection,
+                act = ::act,
                 modifier = Modifier.padding(insets).consumeWindowInsets(insets),
                 playingId = current?.id,
                 onPlay = player::play,
-                onMore = { menuFor = it },
+                onMore = { track, extras -> menuFor = track to extras },
             )
             // Phải đăng ký ngay sau NavHost: cái đăng ký sau được hỏi trước, nên Back đóng Đang phát
             // thay vì lùi màn hình nằm khuất bên dưới. Scaffold dựng phần này sau mọi thứ ngoài nó.
@@ -102,7 +126,16 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
-            if (current != null) NowPlayingScreen(current, state, player, onClose = { expanded = false })
+            if (current != null) {
+                NowPlayingScreen(
+                    track = current,
+                    state = state,
+                    player = player,
+                    favorite = current.key in favoriteKeys,
+                    onToggleFavorite = { act { toggleFavorite(current) } },
+                    onClose = { expanded = false },
+                )
+            }
         }
         // Đang phát có nút ở đáy, nên thông báo hiện phía trên.
         if (expanded) {
@@ -115,7 +148,7 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection) {
 
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
-    menuFor?.let { track ->
+    menuFor?.let { (track, extras) ->
         TrackMenu(
             track = track,
             onPlayNext = {
@@ -126,8 +159,35 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection) {
                 player.addToQueue(track)
                 announce(addedToQueue)
             },
+            onAddToPlaylist = { addingId = track.id },
             onDismiss = { menuFor = null },
+            extras = extras,
         )
+    }
+
+    // Đợi menu đóng xong mới mở, để không chồng hai tấm trượt.
+    val adding = addingId?.takeIf { menuFor == null }?.let { library.index.value.track(it) }
+    if (adding != null) {
+        val playlists by collection.playlists.collectAsStateWithLifecycle(null)
+        val added = stringResource(R.string.added_to_playlist)
+        playlists?.let { lists ->
+            AddToPlaylistSheet(
+                playlists = lists,
+                onPick = { playlist ->
+                    act {
+                        add(playlist.id, adding)
+                        announce(added.format(playlist.name))
+                    }
+                },
+                onCreate = { name ->
+                    act {
+                        add(createPlaylist(name), adding)
+                        announce(added.format(name.trim()))
+                    }
+                },
+                onDismiss = { addingId = null },
+            )
+        }
     }
 }
 

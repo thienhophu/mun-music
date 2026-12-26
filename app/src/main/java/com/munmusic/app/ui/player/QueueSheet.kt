@@ -29,7 +29,7 @@ import com.munmusic.app.ui.AlbumArt
 import com.munmusic.app.ui.MediaRow
 import com.munmusic.app.ui.MunSheet
 import com.munmusic.app.ui.SecondaryText
-import com.munmusic.app.ui.library.formatDuration
+import com.munmusic.app.ui.formatDuration
 import com.munmusic.app.ui.theme.MunColors
 
 /** Hàng chờ theo đúng thứ tự sẽ phát, mở ra ở bài hiện tại ([currentIndex]). */

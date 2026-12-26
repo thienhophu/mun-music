@@ -1,5 +1,7 @@
 package com.munmusic.app.library
 
+import java.text.Normalizer
+
 data class Track(
     val id: Long,
     val uri: String,
@@ -23,8 +25,12 @@ data class Artist(val name: String, val tracks: List<Track>)
 
 data class Folder(val path: String, val tracks: List<Track>)
 
-/** Giá trị thẻ nhạc đã cắt khoảng trắng, hoặc [fallback] khi file không có thẻ đó. */
+/**
+ * Giá trị thẻ nhạc đã cắt khoảng trắng, hoặc [fallback] khi file không có thẻ đó.
+ * Kết quả luôn ở dạng dựng sẵn (NFC), để cùng một tên ghi theo hai cách vẫn là một nghệ sĩ.
+ */
 fun cleanTag(value: String?, fallback: String): String {
     val tag = value?.trim()
-    return if (tag.isNullOrEmpty() || tag.equals("<unknown>", ignoreCase = true)) fallback else tag
+    val text = if (tag.isNullOrEmpty() || tag.equals("<unknown>", ignoreCase = true)) fallback else tag
+    return Normalizer.normalize(text, Normalizer.Form.NFC)
 }

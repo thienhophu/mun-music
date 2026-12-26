@@ -54,6 +54,15 @@ class LibraryIndexTest {
         assertEquals("Đen Vâu", cleanTag("  Đen Vâu ", "bai-01"))
     }
 
+    @Test fun decomposedAndComposedArtistAreOneArtist() {
+        val names = listOf(Normalizer.Form.NFC, Normalizer.Form.NFD).map { Normalizer.normalize("Đen Vâu", it) }
+        val index = LibraryIndex(names.map { track(artist = cleanTag(it, "?")) })
+        assertEquals(listOf(Normalizer.normalize("Đen Vâu", Normalizer.Form.NFC)), index.artists.map { it.name })
+    }
+
+    @Test fun cleanTagComposesTheFallbackToo() =
+        assertEquals("Bài", cleanTag(null, Normalizer.normalize("Bài", Normalizer.Form.NFD)))
+
     @Test fun searchWordsMayMatchDifferentFields() {
         val index = LibraryIndex(
             listOf(

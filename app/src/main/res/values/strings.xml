@@ -1,4 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Mun Music</string>
+
+    <string name="tab_songs">Bài hát</string>
+    <string name="tab_albums">Album</string>
+    <string name="tab_artists">Nghệ sĩ</string>
+    <string name="tab_folders">Thư mục</string>
+    <string name="tab_playlists">Playlist</string>
+    <string name="tab_favorites">Yêu thích</string>
+
+    <string name="track_count">%d bài</string>
+    <string name="folder_root">Thư mục gốc</string>
+    <!-- Nối hai phần của dòng phụ, ví dụ "Đen Vâu · 12 bài". -->
+    <string name="joined">%1$s · %2$s</string>
+
+    <string name="search">Tìm nhạc</string>
+    <string name="search_hint">Tên bài, nghệ sĩ, album</string>
+    <string name="search_clear">Xóa chữ đang tìm</string>
+    <string name="search_empty">Không tìm thấy bài nào</string>
+    <string name="search_empty_detail">Thử gõ ít từ hơn. Không cần gõ dấu.</string>
+    <string name="back">Quay lại</string>
+    <string name="track_more">Tùy chọn khác cho %s</string>
+
+    <string name="library_empty">Chưa có bài hát nào</string>
+    <string name="library_empty_detail">Chép nhạc vào điện thoại, bài hát sẽ tự hiện ở đây.</string>
+    <string name="library_empty_no_access">Cho phép đọc nhạc để thấy các bài có sẵn trong máy.</string>
+    <string name="playlists_empty">Chưa có playlist nào</string>
+    <string name="favorites_empty">Chưa có bài yêu thích nào</string>
+    <string name="group_empty">Không còn bài nào ở đây</string>
+
+    <string name="permission_needed">Chưa được đọc nhạc có sẵn trong máy</string>
+    <string name="permission_allow">Cho phép đọc nhạc</string>
 </resources>

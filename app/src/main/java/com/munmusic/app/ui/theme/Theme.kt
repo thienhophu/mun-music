@@ -8,6 +8,10 @@ import androidx.compose.ui.graphics.Color
 object MunColors {
     val Background = Color(0xFF0B0B0D)
     val Surface = Color(0xFF17171A)
+
+    /** Vạch chia và nền của phần nổi trên Surface; phải khác Surface thì mới nhìn thấy. */
+    val Raised = Color(0xFF2C2C32)
+
     val TextPrimary = Color(0xFFF2F2F2)
     val TextSecondary = Color(0xFF9A9AA0)
 
@@ -20,15 +24,15 @@ object MunColors {
 private val colorScheme = darkColorScheme(
     primary = MunColors.TextPrimary,
     onPrimary = MunColors.Background,
-    primaryContainer = MunColors.Surface,
+    primaryContainer = MunColors.Raised,
     onPrimaryContainer = MunColors.TextPrimary,
     secondary = MunColors.TextSecondary,
     onSecondary = MunColors.Background,
-    secondaryContainer = MunColors.Surface,
+    secondaryContainer = MunColors.Raised,
     onSecondaryContainer = MunColors.TextPrimary,
     tertiary = MunColors.TextSecondary,
     onTertiary = MunColors.Background,
-    tertiaryContainer = MunColors.Surface,
+    tertiaryContainer = MunColors.Raised,
     onTertiaryContainer = MunColors.TextPrimary,
     background = MunColors.Background,
     onBackground = MunColors.TextPrimary,
@@ -40,10 +44,10 @@ private val colorScheme = darkColorScheme(
     surfaceContainerLowest = MunColors.Background,
     surfaceContainerLow = MunColors.Surface,
     surfaceContainer = MunColors.Surface,
-    surfaceContainerHigh = MunColors.Surface,
-    surfaceContainerHighest = MunColors.Surface,
+    surfaceContainerHigh = MunColors.Raised,
+    surfaceContainerHighest = MunColors.Raised,
     outline = MunColors.TextSecondary,
-    outlineVariant = MunColors.Surface,
+    outlineVariant = MunColors.Raised,
 )
 
 /** Giao diện chỉ có nền tối, không theo cài đặt sáng/tối của máy. */

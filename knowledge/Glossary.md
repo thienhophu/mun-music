@@ -7,7 +7,7 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 
 | Từ | Nghĩa dễ hiểu | Đọc thêm |
 |---|---|---|
-| **MediaStore** | Danh mục nhạc, ảnh, video do Android quản lý; app đọc và ghi nhạc qua đây. | [[1.1 First version design]] |
+| **MediaStore** | Danh mục nhạc, ảnh, video do Android quản lý; app đọc và ghi nhạc qua đây. | [[3.2 Reading music with MediaStore]] |
 | **Media3** | Thư viện phát nhạc chính thức của Android. | [[1.2 Implementation plan]] |
 | **Foreground service** | Phần app chạy tiếp khi tắt màn hình, luôn kèm một thông báo. | [[1.2 Implementation plan]] |
 | **Audio offload** | Giao việc xử lý âm thanh cho chip riêng để đỡ tốn pin. | [[1.2 Implementation plan]] |
@@ -23,3 +23,8 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **JUnit** | Công cụ viết và chạy test cho code Kotlin, Java. | [[3.1 Grouping and Vietnamese search]] |
 | **NFD** | Cách ghi Unicode tách chữ có dấu thành chữ gốc cộng các dấu rời. | [[3.1 Grouping and Vietnamese search]] |
 | **Collator** | Bộ so sánh chuỗi theo thứ tự bảng chữ cái của một ngôn ngữ. | [[3.1 Grouping and Vietnamese search]] |
+| **NFC** | Cách ghi Unicode gộp chữ và dấu thành một ký tự, ngược với NFD. | [[3.2 Reading music with MediaStore]] |
+| **ContentObserver** | Đăng ký để Android báo khi một danh mục dữ liệu thay đổi. | [[3.2 Reading music with MediaStore]] |
+| **StateFlow** | Luồng dữ liệu của Kotlin luôn giữ giá trị mới nhất cho giao diện theo dõi. | [[3.2 Reading music with MediaStore]] |
+| **Coil** | Thư viện tải và giữ ảnh trong bộ nhớ cho Compose. | [[3.2 Reading music with MediaStore]] |
+| **Edge-to-edge** | App vẽ tràn cả dưới thanh trạng thái và thanh điều hướng. | [[3.2 Reading music with MediaStore]] |

@@ -16,8 +16,14 @@ class ThemeTest {
     @Test
     fun secondaryTextIsReadableOnBackground() = assertContrast(MunColors.TextSecondary, atLeast = 4.5)
 
-    private fun assertContrast(text: Color, atLeast: Double) {
-        val ratio = ColorUtils.calculateContrast(text.toArgb(), MunColors.Background.toArgb())
+    @Test
+    fun dividersStandOutFromBothBackgrounds() {
+        assertContrast(MunColors.Raised, atLeast = 1.2)
+        assertContrast(MunColors.Raised, atLeast = 1.2, on = MunColors.Surface)
+    }
+
+    private fun assertContrast(color: Color, atLeast: Double, on: Color = MunColors.Background) {
+        val ratio = ColorUtils.calculateContrast(color.toArgb(), on.toArgb())
         assertTrue("contrast $ratio < $atLeast", ratio >= atLeast)
     }
 }

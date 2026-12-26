@@ -19,6 +19,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[2.1 Project setup and build]]: cài công cụ, chạy test, tạo bản cài thử
 3. **Thư viện nhạc**
    - [[3.1 Grouping and Vietnamese search]]: nhóm album, nghệ sĩ, thư mục và tìm không dấu
+   - [[3.2 Reading music with MediaStore]]: đọc nhạc trong máy, xin quyền, ảnh bìa
 
 ## Tra cứu nhanh
 - [[Glossary]]: giải nghĩa từ chuyên môn

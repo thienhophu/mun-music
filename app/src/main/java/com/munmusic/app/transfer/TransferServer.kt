@@ -74,7 +74,10 @@ internal data class TransferLimits(
     val loginTimeout: Duration = 10.seconds,
     val drainBytes: Long = 64L * 1024 * 1024,
     val drainTime: Duration = 10.seconds,
-    /** Dài hơn [stallTimeout], nên kết nối đầu đã chết thì chắc chắn có kết quả trước. */
+    /**
+     * Dài hơn [stallTimeout], nên kết nối đầu đã chết thì thường có kết quả trước. Lưu file quá chậm thì vẫn có thể
+     * hết giờ; khi đó trả 503 và trang web gửi lại sau.
+     */
     val resendWait: Duration = 35.seconds,
     val rememberedIds: Int = 10_000,
 )
@@ -91,16 +94,23 @@ class TransferServer internal constructor(
     private val page: ByteArray,
     private val limits: TransferLimits,
     private val clock: () -> Long,
+    /** Đưa vào từ ngoài để server mới vẫn nhớ các file mà server cũ đã lưu. */
+    private val ids: UploadIds = UploadIds(limits.rememberedIds),
     private val onEvent: (TransferEvent) -> Unit,
 ) {
     constructor(sink: TrackSink, auth: PinAuth, page: ByteArray, onEvent: (TransferEvent) -> Unit) :
-        this(sink, auth, page, TransferLimits(), { System.nanoTime() / 1_000_000 }, onEvent)
+        this(sink, auth, page, UploadIds(), onEvent)
+
+    internal constructor(
+        sink: TrackSink,
+        auth: PinAuth,
+        page: ByteArray,
+        ids: UploadIds,
+        onEvent: (TransferEvent) -> Unit,
+    ) : this(sink, auth, page, TransferLimits(), { System.nanoTime() / 1_000_000 }, ids, onEvent)
 
     private var server: EmbeddedServer<*, *>? = null
     private val active = mutableSetOf<Upload>()
-
-    /** Sống cùng đối tượng này, nên dừng rồi chạy lại vẫn nhớ các file đã lưu. */
-    private val ids = UploadIds(limits.rememberedIds)
     private val resendsWaiting = AtomicInteger()
 
     private class Upload(val total: Long) {
@@ -250,12 +260,10 @@ class TransferServer internal constructor(
         val path = parseUploadPath(rawPath)
             ?: return Reply(HttpStatusCode.UnsupportedMediaType, "Only MP3, M4A, AAC, FLAC, WAV, OGG and OPUS files can be sent.")
         val id = call.request.headers[UPLOAD_ID_HEADER]
-        if (id != null) {
-            if (!UploadIds.isValid(id)) {
-                return Reply(HttpStatusCode.BadRequest, "This page sent a wrong file id. Reload it and try again.")
-            }
-            claim(id, rawPath, total)?.let { return it }
+        if (id != null && !UploadIds.isValid(id)) {
+            return Reply(HttpStatusCode.BadRequest, "This page sent a wrong file id. Reload it and try again.")
         }
+        val claim = id?.let { claim(it, rawPath, total) { reply -> return reply } }
         // Từ đây tới try không được có điểm dừng nào, nếu không mã có thể bị giữ mãi.
         val upload = Upload(total)
         val name = path.fileName
@@ -263,7 +271,7 @@ class TransferServer internal constructor(
         var outcome: TransferEvent? = null
         return try {
             admit(upload)
-            Reply(HttpStatusCode.Created, receive(call, path, upload, id) { outcome = it })
+            Reply(HttpStatusCode.Created, receive(call, path, upload, claim) { outcome = it })
         } catch (e: UploadFailed) {
             // Hết lượt gửi cùng lúc: file chưa bắt đầu, trang web sẽ gửi lại.
             outcome = if (e.status == HttpStatusCode.ServiceUnavailable) null else TransferEvent.Failed(name, e.message)
@@ -276,8 +284,9 @@ class TransferServer internal constructor(
             throw e
         } finally {
             synchronized(active) { active -= upload }
-            id?.let(ids::release)
+            // Báo trước khi trả mã: yêu cầu đang chờ mã này sẽ nhận thay ngay, và sự kiện của nó phải đến sau.
             outcome?.let(::emit)
+            claim?.let(ids::release)
         }
     }
 
@@ -290,26 +299,45 @@ class TransferServer internal constructor(
     }
 
     /**
-     * Giữ mã [id] cho yêu cầu này và trả null, hoặc trả câu trả lời nếu không cần nhận file nữa.
+     * Giữ mã [id] cho yêu cầu này, hoặc gọi [answer] với câu trả lời nếu không cần nhận file nữa.
      *
      * Mã đang được một yêu cầu khác nhận thì chờ yêu cầu đó: lưu được thì dùng chung kết quả, hỏng thì nhận thay.
      * Lúc chờ không giữ chỗ nhận file nào, nên không thể chặn chính yêu cầu mà nó chờ.
      */
-    private suspend fun claim(id: String, path: String, total: Long): Reply? {
+    private suspend inline fun claim(
+        id: String,
+        path: String,
+        total: Long,
+        answer: (Reply) -> Nothing,
+    ): UploadIds.Claim.Granted {
         val deadline = TimeSource.Monotonic.markNow() + limits.resendWait
         while (true) {
             when (val claim = ids.claim(id, path, total)) {
-                UploadIds.Claim.Granted -> return null
-                is UploadIds.Claim.Saved -> return Reply(HttpStatusCode.Created, claim.name)
-                UploadIds.Claim.Mismatch -> return Reply(
-                    HttpStatusCode.BadRequest,
-                    "This file doesn't match the one sent before. Reload this page and send it again.",
+                is UploadIds.Claim.Granted -> return claim
+                is UploadIds.Claim.Saved -> if (isStillSaved(claim)) answer(Reply(HttpStatusCode.Created, claim.name))
+                UploadIds.Claim.Mismatch -> answer(
+                    Reply(
+                        HttpStatusCode.BadRequest,
+                        "This file doesn't match the one sent before. Reload this page and send it again.",
+                    ),
                 )
                 is UploadIds.Claim.Busy -> if (!waitFor(claim.finished, -deadline.elapsedNow())) {
-                    return Reply(HttpStatusCode.ServiceUnavailable, "The phone is still receiving this file. Try again in a moment.")
+                    answer(
+                        Reply(
+                            HttpStatusCode.ServiceUnavailable,
+                            "The phone is still receiving this file. Try again in a moment.",
+                        ),
+                    )
                 }
             }
         }
+    }
+
+    /** Người dùng đã xóa file thì quên nó, để lần gửi lại lưu bản mới. Không hỏi được thì coi như còn, tránh lưu hai bản. */
+    private suspend fun isStillSaved(claim: UploadIds.Claim.Saved): Boolean {
+        val still = withContext(Dispatchers.IO) { runCatching(claim.isStillSaved).getOrDefault(true) }
+        if (!still) ids.forget(claim)
+        return still
     }
 
     /** Trả false nếu hết giờ, hoặc đã có quá nhiều yêu cầu đang chờ: mỗi yêu cầu có thể giữ tới 1 MB dữ liệu chưa đọc. */
@@ -323,14 +351,14 @@ class TransferServer internal constructor(
      * Trang web hỏi một file đã lưu chưa khi không nhận được câu trả lời. Cần cho file lớn: gửi lại cả file chỉ để
      * nghe câu trả lời thì bị ngắt ở giới hạn của [discardRest].
      */
-    private fun savedUpload(call: ApplicationCall): Reply {
+    private suspend fun savedUpload(call: ApplicationCall): Reply {
         if (!hasSession(call)) return SESSION_NEEDED
-        val name = ids.savedName(
+        val saved = ids.findSaved(
             id = call.request.headers[UPLOAD_ID_HEADER].orEmpty(),
             path = parameter(call, "path").orEmpty(),
             total = parameter(call, "size")?.toLongOrNull() ?: -1,
         )
-        return if (name == null) NOT_FOUND else Reply(HttpStatusCode.OK, name)
+        return if (saved != null && isStillSaved(saved)) Reply(HttpStatusCode.OK, saved.name) else NOT_FOUND
     }
 
     /** Giữ một chỗ nhận file. Phần chưa nhận của các file khác cũng tính là chỗ đã dùng. */
@@ -353,7 +381,7 @@ class TransferServer internal constructor(
         call: ApplicationCall,
         path: UploadPath,
         upload: Upload,
-        id: String?,
+        claim: UploadIds.Claim.Granted?,
         onOutcome: (TransferEvent) -> Unit,
     ): String =
         withContext(Dispatchers.IO) {
@@ -367,7 +395,7 @@ class TransferServer internal constructor(
                     track.commit()
                 }
                 saved = true
-                id?.let { ids.saved(it, name) }
+                claim?.let { ids.saved(it, name, track::isStillSaved) }
                 onOutcome(TransferEvent.Done(path.fileName))
                 name
             } catch (e: UploadFailed) {

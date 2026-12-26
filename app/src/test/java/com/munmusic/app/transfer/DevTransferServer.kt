@@ -83,9 +83,12 @@ class DevTransferServer {
 
     private fun newAuth() = PinAuth({ System.nanoTime() / 1_000_000 }, SecureRandom())
 
+    /** Như trong app: tắt rồi bật lại vẫn nhớ các file đã lưu. */
+    private val ids = UploadIds()
+
     private fun open() {
         val page = File("src/main/assets/transfer/index.html").readBytes()
-        val opened = TransferServer(sink, auth, page) { if (it !is TransferEvent.Progress) println(it) }
+        val opened = TransferServer(sink, auth, page, ids) { if (it !is TransferEvent.Progress) println(it) }
         server = opened
         proxy.target = opened.start("127.0.0.1")
         println("Dev server: http://127.0.0.1:${proxy.target}  PIN: ${auth.pin}")
@@ -118,6 +121,7 @@ class DevTransferServer {
                 override fun abort() {
                     target.delete()
                 }
+                override fun isStillSaved() = target.exists()
             }
         }
 

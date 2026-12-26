@@ -23,4 +23,10 @@ interface PendingTrack {
 
     /** Xóa phần đã ghi. */
     fun abort()
+
+    /**
+     * Sau khi [commit] thành công: file có còn trong máy không, hay người dùng đã xóa. Có thể được gọi rất lâu sau đó,
+     * cả khi server đã dừng.
+     */
+    fun isStillSaved(): Boolean = true
 }

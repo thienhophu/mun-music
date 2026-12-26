@@ -87,6 +87,7 @@ class TransferServerTest {
             aborts.incrementAndGet()
             file.delete()
         }
+        override fun isStillSaved() = file.exists()
     }
 
     private fun FakeTrack.assertCommitted() = assertEquals(1 to 0, commits.get() to aborts.get())
@@ -98,8 +99,10 @@ class TransferServerTest {
     private fun start(
         limits: TransferLimits = TransferLimits(),
         clock: () -> Long = { 0 },
+        ids: UploadIds = UploadIds(limits.rememberedIds),
+        auth: PinAuth = this.auth,
         onEvent: (TransferEvent) -> Unit = { events += it },
-    ) = TransferServer(sink, auth, page, limits, clock, onEvent).also {
+    ) = TransferServer(sink, auth, page, limits, clock, ids, onEvent).also {
         server = it
         port = it.start("127.0.0.1", 0..0)
     }
@@ -127,7 +130,7 @@ class TransferServerTest {
 
     private fun tryPin(pin: ByteArray, marker: String? = "1") = request("POST", "/api/login", pin, marker = marker)
 
-    private fun login() = tryPin(auth.pin.toByteArray()).text
+    private fun login(auth: PinAuth = this.auth) = tryPin(auth.pin.toByteArray()).text
 
     private fun target(path: String) = "/api/upload?path=" + URLEncoder.encode(path, "UTF-8").replace("+", "%20")
 
@@ -568,7 +571,11 @@ class TransferServerTest {
     }
 
     @Test fun aResentFileTakesOverWhenTheFirstTryDies() {
-        start()
+        // Listener chậm: lần gửi sau không được vượt lên trước tin báo hỏng của lần trước.
+        start(onEvent = {
+            if (it is TransferEvent.Failed) Thread.sleep(300)
+            events += it
+        })
         val token = login()
         val second: FutureTask<Answer>
         RawClient().use { first ->
@@ -582,6 +589,10 @@ class TransferServerTest {
         assertEquals(0 to 1, sink.created[0].commits.get() to sink.created[0].aborts.get())
         sink.created[1].assertCommitted()
         assertArrayEquals(song, sink.created[1].file.readBytes())
+        assertEquals(
+            listOf(TransferEvent.Failed("a.mp3", "The connection was lost. Send this file again."), TransferEvent.Done("a.mp3")),
+            finalEvents(),
+        )
     }
 
     @Test fun aResentFileWaitsOnlyForAWhile() {
@@ -699,6 +710,34 @@ class TransferServerTest {
         assertEquals("201 a.mp3", uploadWithId("a.mp3", id, ByteArray(100)).toString())
         sink.created.single().assertCommitted()
         assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    /** Mỗi lần bật lại là một server mới với PIN mới; chỉ bộ nhớ mã là dùng chung. */
+    @Test fun aFileResentToANewServerIsSavedOnce() {
+        val ids = UploadIds(10)
+        start(ids = ids)
+        assertEquals("201 a.mp3", uploadWithId("a.mp3", id).toString())
+        server!!.stop()
+
+        val newAuth = PinAuth({ 0 }, SecureRandom())
+        start(ids = ids, auth = newAuth)
+        assertEquals(401, uploadWithId("a.mp3", id, token = "old").status)
+        assertEquals("201 a.mp3", uploadWithId("a.mp3", id, token = login(newAuth)).toString())
+        sink.created.single().assertCommitted()
+        assertEquals(listOf(TransferEvent.Done("a.mp3")), finalEvents())
+    }
+
+    @Test fun aFileDeletedOnThePhoneCanBeSentAgain() {
+        start()
+        val token = login()
+        val saved = "/api/upload?path=a.mp3&size=${song.size}"
+        assertEquals(201, uploadWithId("a.mp3", id, token = token).status)
+        assertEquals("200 a.mp3", request("GET", saved, token = token, uploadId = id).toString())
+        assertTrue(sink.created.single().file.delete())
+        assertEquals(404, request("GET", saved, token = token, uploadId = id).status)
+        assertEquals("201 a.mp3", uploadWithId("a.mp3", id, token = token).toString())
+        assertEquals(2, sink.created.size)
+        assertArrayEquals(song, sink.created[1].file.readBytes())
     }
 
     @Test fun thePageCanAskWhetherAFileWasSaved() {

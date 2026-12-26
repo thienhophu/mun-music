@@ -66,7 +66,7 @@ fun MunApp(
     var menuFor by remember { mutableStateOf<Pair<Track, List<MenuAction>>?>(null) }
     // Giữ id để hộp chọn playlist còn nguyên khi xoay máy.
     var addingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val favoriteKeys by collection.favoriteKeys.collectAsStateWithLifecycle(emptySet())
+    val favoriteKeys by collection.knownFavoriteKeys.collectAsStateWithLifecycle(null)
 
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -163,7 +163,7 @@ fun MunApp(
                     track = current,
                     state = state,
                     player = player,
-                    favorite = current.key in favoriteKeys,
+                    favorite = isFavorite(current, favoriteKeys),
                     onToggleFavorite = { act { toggleFavorite(current) } },
                     onClose = { expanded = false },
                 )
@@ -225,6 +225,9 @@ fun MunApp(
         }
     }
 }
+
+/** null khi database chưa trả lời hoặc đọc không được: khi đó không có nút tim, như trên xe. */
+internal fun isFavorite(track: Track, known: Set<String>?): Boolean? = known?.contains(track.key)
 
 /**
  * Hỏi một lần khi bắt đầu có việc chạy nền ([needed]): phát nhạc hoặc nhận nhạc. Đã từ chối thì không hỏi nữa.

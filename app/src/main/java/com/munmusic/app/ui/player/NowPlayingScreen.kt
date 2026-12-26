@@ -78,7 +78,7 @@ fun NowPlayingScreen(
     track: Track,
     state: PlayerState,
     player: PlayerConnection,
-    favorite: Boolean,
+    favorite: Boolean?,
     onToggleFavorite: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -100,7 +100,9 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Cover(track, Modifier.fillMaxHeight())
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Details(track, state, player, heart) }
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            Details(track, state, player, heart)
+                        }
                     }
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -108,7 +110,6 @@ fun NowPlayingScreen(
                     }
                     Column(Modifier.padding(horizontal = 24.dp)) {
                         Details(track, state, player, heart)
-                        Spacer(Modifier.height(24.dp))
                     }
                 }
             }
@@ -310,9 +311,13 @@ private fun ModeButton(@DrawableRes icon: Int, label: String, mode: String, acti
     }
 }
 
-/** Tim đặc và màu nhấn là "đã đánh dấu"; hình khác nhau nên không chỉ phân biệt bằng màu. */
+/**
+ * Tim đặc và màu nhấn là "đã đánh dấu"; hình khác nhau nên không chỉ phân biệt bằng màu. Chưa biết ([favorite] là null) thì
+ * để trống chỗ của nó: bấm vào một trái tim nói sai là bỏ mất bài yêu thích.
+ */
 @Composable
-private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit) {
+private fun FavoriteButton(favorite: Boolean?, onToggle: () -> Unit) {
+    if (favorite == null) return Spacer(Modifier.size(48.dp))
     val label = stringResource(R.string.favorite)
     val mode = stringResource(if (favorite) R.string.favorite_on else R.string.favorite_off)
     IconButton(onClick = onToggle, modifier = Modifier.semantics { stateDescription = mode }) {

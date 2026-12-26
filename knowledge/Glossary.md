@@ -45,3 +45,7 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **Content-Length** | Header cho biết yêu cầu có bao nhiêu byte. | [[5.1 Transfer server and PIN]] |
 | **CORS** | Cơ chế cho phép trang web khác gọi vào server; app không bật. | [[5.1 Transfer server and PIN]] |
 | **CSP** | Header quy định trang web được tải và kết nối tới đâu. | [[5.1 Transfer server and PIN]] |
+| **DataTransfer** | Đối tượng trình duyệt đưa cho trang khi thả file, chứa các file và thư mục. | [[5.2 Drag and drop upload page]] |
+| **XMLHttpRequest** | Cách gửi yêu cầu từ trang web, báo được tiến độ tải lên. | [[5.2 Drag and drop upload page]] |
+| **sessionStorage** | Ngăn nhớ của một tab trình duyệt, mất khi đóng tab. | [[5.2 Drag and drop upload page]] |
+| **aria-live** | Đánh dấu vùng chữ mà trình đọc màn hình tự đọc khi nội dung đổi. | [[5.2 Drag and drop upload page]] |

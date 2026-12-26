@@ -59,9 +59,15 @@ function Connect-Phone {
     $candidates += (Get-Command adb.exe -ErrorAction SilentlyContinue).Source
     $script:Adb = $candidates | Where-Object { $_ -and (Test-Path $_ -PathType Leaf) } | Select-Object -First 1
     if (-not $script:Adb) { throw 'adb.exe not found. Set the ADB environment variable.' }
-    $line = & $script:Adb devices | Where-Object { $_ -match '\tdevice$' } | Select-Object -First 1
-    if (-not $line) { throw 'No phone connected (or USB debugging is not allowed yet).' }
-    $script:Device = ($line -split '\t')[0]
+    $devices = @(& $script:Adb devices | Where-Object { $_ -match '\tdevice$' } | ForEach-Object { ($_ -split '\t')[0] })
+    if ($env:ANDROID_SERIAL) {
+        if ($devices -notcontains $env:ANDROID_SERIAL) { throw 'The device named in ANDROID_SERIAL is not connected.' }
+        $script:Device = $env:ANDROID_SERIAL
+        return
+    }
+    if ($devices.Count -eq 0) { throw 'No phone connected (or USB debugging is not allowed yet).' }
+    if ($devices.Count -gt 1) { throw "$($devices.Count) devices connected. Set ANDROID_SERIAL to the one to use." }
+    $script:Device = $devices[0]
 }
 
 # Trong lệnh chỉ dùng nháy đơn: PowerShell 5.1 làm mất nháy kép khi gọi chương trình ngoài.
@@ -72,13 +78,20 @@ function Invoke-Adb {
     $output
 }
 
-function Invoke-Phone([string]$Command) { Invoke-Adb shell $Command }
+# Điện thoại phải tự trả lời dòng cuối. Rút cáp giữa chừng thì adb không in gì, và "không có gì" không được hiểu là "đã sạch".
+function Invoke-Phone([string]$Command) {
+    $output = @(Invoke-Adb shell "$Command; echo phone-answered")
+    if ($output -notcontains 'phone-answered') { throw 'The phone did not answer.' }
+    $output | Where-Object { $_ -ne 'phone-answered' }
+}
 
 # Truy vấn MediaStore. Điều kiện có nháy đơn nên phải bọc lại cho shell của điện thoại.
 function Invoke-Media([string]$Verb, [string]$Where) {
     $quoted = "'" + ($Where -replace "'", "'\''") + "'"
     $columns = if ($Verb -eq 'query') { '--projection _id' }
-    Invoke-Phone "content $Verb --uri content://media/external/audio/media $columns --where $quoted" | Where-Object { $_ -match '^Row:|Exception|Error' }
+    $output = Invoke-Phone "content $Verb --uri content://media/external/audio/media $columns --where $quoted 2>&1"
+    if ($output -match 'Exception|Error' -or ($Verb -eq 'query' -and -not ($output -match '^Row:|^No result found'))) { throw 'MediaStore did not answer.' }
+    $output | Where-Object { $_ -match '^Row:' }
 }
 
 function Install-Apk([string]$Path) {
@@ -91,9 +104,11 @@ function Install-Apk([string]$Path) {
 function Assert-PhoneFree {
     $state = (Invoke-Phone ("dumpsys window | grep -E 'mCurrentFocus|isKeyguardShowing'; dumpsys power | grep mWakefulness=; " +
         "echo home=`$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1); " +
-        "echo playing=`$(dumpsys audio | grep -c state:started)")) -join "`n"
+        "echo playing=`$(dumpsys audio | grep -c state:started); " +
+        "echo receiving=`$(dumpsys activity services $App/.transfer.TransferService | grep -c ServiceRecord)")) -join "`n"
     if ($state -notmatch 'mWakefulness=Awake' -or $state -notmatch 'isKeyguardShowing=false') { throw 'The phone is asleep or locked. Unlock it and leave it on the home screen.' }
     if ($state -notmatch 'playing=0') { throw 'Something is playing on the phone.' }
+    if ($state -notmatch 'receiving=0') { throw '"Receive music" is on. Turn it off first.' }
     $launcher = [regex]::Match($state, 'home=([\w.]+)/').Groups[1].Value
     $front = [regex]::Match($state, 'mCurrentFocus=.* ([\w.]+)/').Groups[1].Value
     if ($front -ne $App -and $front -ne $launcher) { throw 'Another app is in front.' }

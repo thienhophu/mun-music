@@ -9,12 +9,14 @@ App Android nghe nhạc offline. Nhạc được gửi từ máy tính vào đi�
 
 ## Cài đặt
 
-Cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại, cắm cáp, rồi chạy trong thư mục project:
+Cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại (Tùy chọn cho nhà phát triển), cắm cáp, và bấm cho phép khi điện thoại hỏi "Cho phép gỡ lỗi USB?". Rồi chạy trong thư mục project:
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
+
+Báo không tìm thấy `adb` thì gọi bằng đường dẫn đầy đủ. File nằm ở `platform-tools\adb.exe` trong thư mục Android SDK, thường là `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r ...`.
 
 Mở app và cho phép đọc nhạc. Lần sau cài bản mới cũng dùng đúng hai lệnh này: playlist và yêu thích được giữ nguyên. **Đừng gỡ app để cài lại**, gỡ là mất playlist và yêu thích. File nhạc thì vẫn còn.
 
@@ -46,7 +48,7 @@ App không cài từ Play Store nên phải cho phép một lần:
 
 | Việc | Kết quả |
 |---|---|
-| Khởi động | khoảng 0,22 giây; lần đầu sau khi cài 0,26 đến 0,40 giây |
+| Khởi động | 208 đến 241 ms; lần đầu sau khi cài 262 đến 398 ms |
 | Cuộn danh sách bài hát | 0 đến 0,5 % khung hình bị chậm |
 | Bộ nhớ sau khi cuộn | 137 MB với thư viện vài chục bài |
 | Server ghi vào máy | 140 đến 158 MB/s (file 300 MB, máy chỉ còn trống 1,2 GB) |
@@ -59,14 +61,16 @@ Ba dòng "trong máy" đo bằng test gửi và nhận ngay trên điện thoạ
 Đã thử và đạt:
 - Phát đủ MP3, M4A, AAC, FLAC, WAV, Opus và OGG chứa Opus. File hỏng thì báo rồi sang bài sau.
 - Playlist, yêu thích, đổi thứ tự, trộn bài, nhớ hàng chờ sau khi app bị tắt hẳn.
-- Tự sang bài tiếp khi tắt màn hình, và chip âm thanh tự giải mã để đỡ tốn pin.
+- Tự sang bài tiếp khi tắt màn hình, và chip âm thanh tự giải mã để đỡ tốn pin (theo dõi 60 giây).
 - Bật tắt nhận nhạc, mở được trang gửi từ máy tính. Phần nhận và lưu file được thử bằng test chạy trên điện thoại.
 
 ## Chưa kiểm tra
 
 - Kéo thả thật từ trình duyệt vào điện thoại, tốc độ của việc đó, rớt WiFi giữa chừng, gửi khi tắt màn hình, hotspot.
 - Android Auto trên màn hình xe hoặc xe thật.
-- Bấm nút bằng tay trên màn hình khóa, tai nghe, rút tai nghe, cuộc gọi.
+- Bấm nút bằng tay trên màn hình khóa và thông báo, icon trộn bài và lặp lại trong thông báo, tai nghe, rút tai nghe, cuộc gọi.
+- Khi chip âm thanh đang giải mã: tua, đổi hàng chờ trong 10 giây cuối bài, tắt màn hình lâu hơn 60 giây, hai bài nối liền mạch.
+- Kéo một bài trong playlist dài hơn một màn hình, cỡ chữ lớn của máy trên bản này, trình đọc màn hình TalkBack.
 - File OGG Vorbis (không có công cụ tạo file thử). Máy khác Pixel 7, Android 10 đến 15.
 - Mức pin tiết kiệm được.
 
@@ -97,6 +101,8 @@ Ba script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở
 powershell -ExecutionPolicy RemoteSigned -File scripts\check.ps1
 ```
 
-Hai script điện thoại chỉ chạy khi máy đã mở khóa, đang ở màn hình chính và không phát gì. Chúng không gỡ app và không xóa dữ liệu của app. `-Playback` và `-ScreenOff` thay hàng chờ đang có trong app; `-ScreenOff` để lại điện thoại ở trạng thái khóa.
+Các script build với `--offline`, nên lần đầu phải chạy một lần có mạng để tải thư viện: `.\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease`.
+
+Cần đúng một điện thoại đang nối; có nhiều máy thì đặt biến `ANDROID_SERIAL`. Script tự tìm `adb` trong `local.properties`, hoặc theo biến `ADB`. Hai script điện thoại chỉ chạy khi máy đã mở khóa, đang ở màn hình chính, không phát gì và đã tắt `Receive music`. Chúng không gỡ app và không xóa dữ liệu của app. `-Playback` và `-ScreenOff` thay hàng chờ đang có trong app; `-ScreenOff` để lại điện thoại ở trạng thái khóa.
 
 Tài liệu kỹ thuật ở thư mục `knowledge/`, bắt đầu từ [Start here](knowledge/00%20-%20Start%20here.md).

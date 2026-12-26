@@ -106,16 +106,22 @@ try {
     $script:Done = $true
 } catch { Write-Check 'script' $false $_ } finally {
     if ($pushed) {
-        if ((Get-Playing).Playing) { Invoke-Phone 'cmd media_session dispatch pause' | Out-Null }
-        foreach ($name in $songs.Keys) {
-            Invoke-Media delete "relative_path='Music/MunMusicTest/' and _display_name='$name.mp3'" | Out-Null
-            Invoke-Phone "rm -f '$folder/$name.mp3'" | Out-Null
-        }
-        $left = @(Invoke-Phone "rmdir $folder; ls -d $folder 2>/dev/null") + @(Invoke-Media query "relative_path='Music/MunMusicTest/'") | Where-Object { $_ }
-        Write-Check 'test files removed' (-not $left)
+        try {
+            if ((Get-Playing).Playing) { Invoke-Phone 'cmd media_session dispatch pause' | Out-Null }
+            foreach ($name in $songs.Keys) {
+                Invoke-Media delete "relative_path='Music/MunMusicTest/' and _display_name='$name.mp3'" | Out-Null
+                Invoke-Phone "rm -f '$folder/$name.mp3'" | Out-Null
+            }
+            $left = @(Invoke-Phone "rmdir $folder; ls -d $folder 2>/dev/null") + @(Invoke-Media query "relative_path='Music/MunMusicTest/'") | Where-Object { $_ }
+            Write-Check 'test files removed' (-not $left)
+        } catch { $left = $_; Write-Check 'test files removed' $false $_ }
+        if ($left) { Write-Info 'Remove by hand on the phone: the folder Music/MunMusicTest' }
     }
     if ($null -ne $volume) {
-        try { Set-Volume $volume; Write-Info "media volume back to $volume" } catch { Write-Check 'restore volume' $false $_ }
+        try { Set-Volume $volume; Write-Info "media volume back to $volume" } catch {
+            Write-Check 'restore volume' $false $_
+            Write-Info "Restore by hand: adb shell cmd audio set-volume 3 $volume"
+        }
     }
 }
 Complete-Script

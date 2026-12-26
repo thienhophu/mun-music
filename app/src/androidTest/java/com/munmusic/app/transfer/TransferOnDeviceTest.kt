@@ -284,14 +284,15 @@ class TransferOnDeviceTest {
         assumeTrue(address != null)
         repeat(3) {
             ServerSocket(8099, 1, InetAddress.getByName(address)).use { plain ->
-                plain.soTimeout = 60_000
                 val (received, nanos) = plain.receiveAll()
                 report("plain socket over WiFi", received, nanos)
             }
         }
     }
 
-    private fun ServerSocket.receiveAll(): Pair<Long, Long> = accept().use { socket ->
+    /** Phía gửi có thể hỏng giữa chừng, nên không chờ mãi. */
+    private fun ServerSocket.receiveAll(): Pair<Long, Long> = apply { soTimeout = 60_000 }.accept().use { socket ->
+        socket.soTimeout = 60_000
         val input = socket.getInputStream()
         val buffer = ByteArray(65_536)
         var received = 0L

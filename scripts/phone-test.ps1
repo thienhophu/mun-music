@@ -55,10 +55,20 @@ try {
 } catch { Write-Check 'script' $false $_ } finally {
     if ($sender -and -not $sender.HasExited) { $sender.Kill() }
     if ($installed) {
-        Invoke-Adb uninstall "$App.test" | Out-Null
-        try { Install-Apk 'release\app-release.apk' } catch { Write-Check 'reinstall release' $false $_ }
-        $state = (@(Invoke-Phone "dumpsys package $App | grep pkgFlags; pm list packages --user 0 $App") + @(Invoke-Media query "relative_path like 'Music/MunMusic/zz-mun-instrumented-test/%'")) -join "`n"
-        Write-Check 'phone left clean' ($state -match 'pkgFlags' -and $state -notmatch 'DEBUGGABLE|\.test\b|Row:|Error') 'release installed, .test removed, no test songs'
+        $clean = $false
+        try {
+            Invoke-Adb uninstall "$App.test" | Out-Null
+            Install-Apk 'release\app-release.apk'
+            $state = (@(Invoke-Phone "dumpsys package $App | grep pkgFlags; pm list packages --user 0 $App") + @(Invoke-Media query "relative_path like 'Music/MunMusic/zz-mun-instrumented-test/%'")) -join "`n"
+            $clean = $state -match 'pkgFlags' -and $state -notmatch 'DEBUGGABLE|\.test\b|Row:|Error'
+            Write-Check 'phone left clean' $clean 'release installed, .test removed, no test songs'
+        } catch { Write-Check 'phone left clean' $false $_ }
+        if (-not $clean) {
+            Write-Info 'Connect the phone again, then run these two commands (they keep the playlists):'
+            Write-Info "  & '$Adb' uninstall $App.test"
+            Write-Info "  & '$Adb' install -r '$Root\app\build\outputs\apk\release\app-release.apk'"
+            Write-Info 'and delete the folder Music/MunMusic/zz-mun-instrumented-test if it is there.'
+        }
     }
 }
 Complete-Script

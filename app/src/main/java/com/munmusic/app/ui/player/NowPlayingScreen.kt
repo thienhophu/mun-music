@@ -66,7 +66,7 @@ import com.munmusic.app.library.Track
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.playback.PlayerState
 import com.munmusic.app.ui.AlbumArt
-import com.munmusic.app.ui.library.SecondaryText
+import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.library.formatDuration
 import com.munmusic.app.ui.theme.MunColors
 import kotlinx.coroutines.delay
@@ -111,6 +111,7 @@ fun NowPlayingScreen(track: Track, state: PlayerState, player: PlayerConnection,
         QueueSheet(
             queue = state.queue,
             currentIndex = state.currentIndex,
+            onPlay = player::playAt,
             onRemove = player::removeFromQueue,
             onDismiss = { showQueue = false },
         )

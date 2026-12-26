@@ -96,7 +96,7 @@ private class CoverFetcher(
             options.size.width.pxOrElse { MAX_COVER_PX },
             options.size.height.pxOrElse { MAX_COVER_PX },
         ).coerceAtMost(MAX_COVER_PX)
-        val bitmap = covers.load(cover.uri, size) ?: throw IOException("File không có ảnh bìa")
+        val bitmap = covers.load(cover.uri, size) ?: throw IOException("No cover art in file")
         return ImageFetchResult(
             image = bitmap.asImage(),
             // Ảnh nhỏ hơn yêu cầu nghĩa là file không có bản lớn hơn, khỏi đọc lại khi cần cỡ to.

@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.library.Track
 import com.munmusic.app.ui.AlbumArt
-import com.munmusic.app.ui.library.SecondaryText
+import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.theme.MunColors
 
 /** Thanh phát thu nhỏ ở đáy mọi màn hình; chạm vào thì mở Đang phát. */

@@ -136,6 +136,75 @@ class PlayerConnectionTest {
         waitUntil("plays") { state.current?.id == 2L && state.isPlaying }
     }
 
+    @Test fun addingToAQueueEmptiedWhilePlayingLoadsPaused() {
+        play(tracks(1L..1L))
+        connection.removeFromQueue(0)
+        waitUntil("empty") { state.current == null && state.queue.isEmpty() }
+        connection.addToQueue(track(2))
+        waitUntil("loaded") { state.current?.id == 2L && player.playbackState == Player.STATE_READY }
+        assertFalse(player.playWhenReady)
+        assertFalse(state.isPlaying)
+    }
+
+    @Test fun playAtPlaysTheChosenEntryOfAShuffledQueue() {
+        play(tracks(1L..30L), 12)
+        connection.toggleShuffle()
+        waitUntil("shuffled") { state.shuffle && shown() == reallyPlays() && shown().first() == 12 to 13L }
+        val chosen = state.queue[7]
+        val order = shown()
+        connection.playAt(chosen.index)
+        waitUntil("chosen") { state.currentIndex == chosen.index && state.current?.id == chosen.track.id }
+        assertEquals(chosen.index, player.currentMediaItemIndex)
+        assertEquals("the order is kept", order, shown())
+        assertTrue(state.isPlaying)
+    }
+
+    @Test fun playAtTellsTheSecondCopyOfASongApart() {
+        play(tracks(1L..3L))
+        connection.addToQueue(track(1))
+        waitForSameQueue(4)
+        connection.playAt(3)
+        waitUntil("second copy") { player.currentMediaItemIndex == 3 && state.currentIndex == 3 }
+        assertEquals(1L, state.current?.id)
+    }
+
+    @Test fun playAtTheCurrentEntryResumesWhereItWasPaused() {
+        play(tracks(1L..2L))
+        waitUntil("ready") { player.playbackState == Player.STATE_READY }
+        connection.seekTo(60_000)
+        connection.togglePlay()
+        waitUntil("paused") { !player.playWhenReady && !state.isPlaying }
+        connection.playAt(0)
+        waitUntil("resumed") { player.playWhenReady && state.isPlaying }
+        assertTrue(player.currentPosition >= 60_000)
+    }
+
+    @Test fun playAtStartsAQueueThatWasOnlyLoaded() {
+        connection.addToQueue(track(1))
+        waitForSameQueue(1)
+        connection.playAt(0)
+        waitUntil("plays") { state.isPlaying }
+    }
+
+    @Test fun playAtIgnoresAnEntryThatIsGone() {
+        play(tracks(1L..2L))
+        connection.playAt(5)
+        connection.playAt(1)
+        waitUntil("second") { state.currentIndex == 1 }
+    }
+
+    @Test fun messageShownKeepsANewerMessage() {
+        play(tracks(1L..2L))
+        session.setSessionExtras(PlaybackMessage(5, "First").toExtras())
+        waitUntil("first") { state.message == "First" }
+        session.setSessionExtras(PlaybackMessage(6, "Second").toExtras())
+        waitUntil("second") { state.message == "Second" }
+        connection.messageShown("First")
+        assertEquals("Second", state.message)
+        connection.messageShown("Second")
+        assertNull(state.message)
+    }
+
     @Test fun repeatCyclesThroughAllThenOneThenOff() {
         play(tracks(1L..2L))
         for (mode in listOf(Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE, Player.REPEAT_MODE_OFF)) {
@@ -148,7 +217,7 @@ class PlayerConnectionTest {
         play(tracks(1L..2L))
         session.setSessionExtras(PlaybackMessage(5, "Can't play").toExtras())
         waitUntil("message") { state.message == "Can't play" }
-        connection.messageShown()
+        connection.messageShown("Can't play")
         assertNull(state.message)
         connection.disconnect()
         connection.connect()

@@ -44,15 +44,10 @@ class MediaStoreScannerTest {
         assertEquals(listOf("Bài 1. mưa", "khong-duoi"), tracks.map { it.title })
     }
 
-    @Test fun unknownArtistAndBlankAlbumUseVietnameseNames() {
+    @Test fun unknownArtistAndBlankAlbumUseEnglishNames() {
         val track = read(mapOf(Media.ARTIST to "<unknown>", Media.ALBUM to "")).single()
-        assertEquals("Nghệ sĩ không rõ", track.artist)
-        assertEquals("Album không rõ", track.album)
-    }
-
-    @Test fun secondDiscComesAfterFirstDisc() {
-        val tracks = read(mapOf(Media.TRACK to 2003, Media._ID to 1L), mapOf(Media.TRACK to 1012, Media._ID to 2L))
-        assertEquals(listOf(1012, 2003), LibraryIndex(tracks).albums.single().tracks.map { it.trackNumber })
+        assertEquals("Unknown artist", track.artist)
+        assertEquals("Unknown album", track.album)
     }
 
     @Test fun missingNumbersAndPathDoNotBreakTheScan() {

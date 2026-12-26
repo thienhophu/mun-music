@@ -59,7 +59,7 @@ fun MunApp(library: LibraryRepository, player: PlayerConnection) {
 
     LaunchedEffect(state.message) {
         state.message?.let {
-            player.messageShown()
+            player.messageShown(it)
             announce(it)
         }
     }

@@ -11,8 +11,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
-private const val UNKNOWN_ARTIST = "Nghệ sĩ không rõ"
-private const val UNKNOWN_ALBUM = "Album không rõ"
+private const val UNKNOWN_ARTIST = "Unknown artist"
+private const val UNKNOWN_ALBUM = "Unknown album"
 
 private val PROJECTION = arrayOf(
     Media._ID, Media.TITLE, Media.ARTIST, Media.ALBUM, Media.ALBUM_ID,
@@ -40,7 +40,7 @@ class MediaStoreScanner(private val resolver: ContentResolver) {
     /** Đọc cả thư viện. Chưa có quyền thì Android chỉ trả về file do chính app tạo. */
     fun scan(): List<Track> {
         val cursor = checkNotNull(resolver.query(collection, PROJECTION, SELECTION, null, null)) {
-            "MediaStore không trả lời"
+            "MediaStore did not answer"
         }
         return cursor.use(::readTracks)
     }

@@ -1,10 +1,7 @@
 package com.munmusic.app.ui.library
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,7 +9,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -35,15 +31,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.library.Track
 import com.munmusic.app.ui.AlbumArt
+import com.munmusic.app.ui.BackButton
+import com.munmusic.app.ui.EmptyState
+import com.munmusic.app.ui.MediaRow
+import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.theme.MunColors
+import com.munmusic.app.ui.topBarInsets
 
-/** Một album, nghệ sĩ hoặc thư mục đang mở. */
+/** Một thư mục đang mở. */
 data class TrackGroup(val title: String, val subtitle: String?, val tracks: List<Track>)
 
 /** Các bài của [group]; null khi nhóm không còn trong thư viện. */
@@ -143,54 +143,6 @@ fun TrackRow(track: Track, isPlaying: Boolean, onClick: () -> Unit, onMore: () -
             }
         },
     )
-}
-
-/** Một hàng gồm ảnh, tên và dòng phụ; cao tối thiểu 68 dp và tự cao thêm khi chữ to. [isCurrent]: bài hiện tại. */
-@Composable
-internal fun MediaRow(
-    title: String,
-    subtitle: String,
-    onClick: (() -> Unit)?,
-    leading: @Composable () -> Unit,
-    isCurrent: Boolean = false,
-    trailing: @Composable () -> Unit = {},
-) {
-    val currentLabel = stringResource(R.string.current_track)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .semantics(mergeDescendants = true) {
-                if (isCurrent) stateDescription = currentLabel
-            }
-            .heightIn(min = 68.dp)
-            .padding(PaddingValues(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        leading()
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isCurrent) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_playing),
-                        contentDescription = null,
-                        tint = MunColors.Accent,
-                        modifier = Modifier.padding(end = 8.dp).size(16.dp),
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (isCurrent) MunColors.Accent else MunColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            SecondaryText(subtitle)
-        }
-        trailing()
-    }
 }
 
 /** "3:05", hoặc "1:02:09" khi dài hơn một tiếng. */

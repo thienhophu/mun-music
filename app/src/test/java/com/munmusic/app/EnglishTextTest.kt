@@ -1,0 +1,45 @@
+package com.munmusic.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import java.text.Normalizer
+
+/** Chữ của app bằng tiếng Anh. Comment vẫn viết tiếng Việt nên được bỏ ra trước khi quét. */
+@RunWith(RobolectricTestRunner::class)
+class EnglishTextTest {
+    private val resources = RuntimeEnvironment.getApplication().resources
+
+    private fun isVietnamese(text: String) =
+        Normalizer.normalize(text, Normalizer.Form.NFD).any { it in '\u0300'..'\u036F' || it == 'đ' || it == 'Đ' }
+
+    @Test fun stringResourcesAreEnglish() {
+        val xml = File("src/main/res/values/strings.xml").readText().replace(Regex("<!--[\\s\\S]*?-->"), "")
+        assertEquals(emptyList<String>(), xml.lines().filter(::isVietnamese))
+    }
+
+    @Test fun textInTheCodeIsEnglish() {
+        // Comment và ký tự đơn cũng được khớp, để dấu nháy nằm trong chúng không bị hiểu là mở chuỗi.
+        val token = Regex("""//[^\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\n])+'|"(?:\\.|[^"\\\n])*"""")
+        val sources = File("src/main/java").walk().filter { it.extension == "kt" }.toList()
+        assertFalse(sources.isEmpty())
+        val found = sources.flatMap { file ->
+            token.findAll(file.readText()).map { it.value }
+                .filter { it.startsWith('"') && isVietnamese(it) }
+                .map { "${file.name}: $it" }
+                .toList()
+        }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    @Test fun songCountsUseTheRightPlural() {
+        fun count(n: Int) = resources.getQuantityString(R.plurals.track_count, n, n)
+        assertEquals("0 songs", count(0))
+        assertEquals("1 song", count(1))
+        assertEquals("2 songs", count(2))
+    }
+}

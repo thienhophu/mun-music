@@ -19,15 +19,11 @@ data class Track(
     val key: String get() = relativePath + displayName
 }
 
-data class Album(val id: Long, val title: String, val artist: String, val tracks: List<Track>)
-
-data class Artist(val name: String, val tracks: List<Track>)
-
 data class Folder(val path: String, val tracks: List<Track>)
 
 /**
  * Giá trị thẻ nhạc đã cắt khoảng trắng, hoặc [fallback] khi file không có thẻ đó.
- * Kết quả luôn ở dạng dựng sẵn (NFC), để cùng một tên ghi theo hai cách vẫn là một nghệ sĩ.
+ * Kết quả luôn ở dạng dựng sẵn (NFC), để cùng một tên ghi theo hai cách vẫn là một.
  */
 fun cleanTag(value: String?, fallback: String): String {
     val tag = value?.trim()

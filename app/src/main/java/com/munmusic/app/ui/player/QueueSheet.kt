@@ -26,16 +26,22 @@ import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.playback.QueueEntry
 import com.munmusic.app.ui.AlbumArt
+import com.munmusic.app.ui.MediaRow
 import com.munmusic.app.ui.MunSheet
-import com.munmusic.app.ui.library.MediaRow
-import com.munmusic.app.ui.library.SecondaryText
+import com.munmusic.app.ui.SecondaryText
 import com.munmusic.app.ui.library.formatDuration
 import com.munmusic.app.ui.theme.MunColors
 
 /** Hàng chờ theo đúng thứ tự sẽ phát, mở ra ở bài hiện tại ([currentIndex]). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(queue: List<QueueEntry>, currentIndex: Int, onRemove: (index: Int) -> Unit, onDismiss: () -> Unit) {
+fun QueueSheet(
+    queue: List<QueueEntry>,
+    currentIndex: Int,
+    onPlay: (index: Int) -> Unit,
+    onRemove: (index: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val list = rememberLazyListState(
         initialFirstVisibleItemIndex = queue.indexOfFirst { it.index == currentIndex }.coerceAtLeast(0),
     )
@@ -60,7 +66,7 @@ fun QueueSheet(queue: List<QueueEntry>, currentIndex: Int, onRemove: (index: Int
                     title = track.title,
                     subtitle = stringResource(R.string.joined, track.artist, formatDuration(track.durationMs)),
                     isCurrent = entry.index == currentIndex,
-                    onClick = null,
+                    onClick = { onPlay(entry.index) },
                     leading = { AlbumArt(track, Modifier.size(48.dp).clip(RoundedCornerShape(4.dp))) },
                     trailing = {
                         IconButton(onClick = { onRemove(entry.index) }) {

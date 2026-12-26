@@ -36,7 +36,7 @@ data class PlayerState(
     val currentIndex: Int = C.INDEX_UNSET,
 )
 
-/** [index] là vị trí trong hàng chờ của trình phát, dùng cho [PlayerConnection.removeFromQueue]. */
+/** [index] là vị trí trong hàng chờ của trình phát, dùng cho [PlayerConnection.playAt] và [PlayerConnection.removeFromQueue]. */
 data class QueueEntry(val index: Int, val track: Track)
 
 private val NOTHING_PLAYING = PlayerState(
@@ -122,7 +122,7 @@ class PlayerConnection(
         val connected = try {
             future.get()
         } catch (e: Exception) {
-            Log.w("PlayerConnection", "Không nối được với PlaybackService", e)
+            Log.w("PlayerConnection", "Could not connect to PlaybackService", e)
             disconnect()
             return
         }
@@ -162,8 +162,18 @@ class PlayerConnection(
 
     /** Phát [track] sau cùng. Hàng chờ trống thì bài nằm sẵn đó, chưa phát. */
     fun addToQueue(track: Track) = run {
+        // Xóa hết hàng chờ lúc đang phát vẫn giữ ý định phát; không tắt thì bài vừa thêm tự phát.
+        if (it.mediaItemCount == 0) it.pause()
         it.addMediaItem(track.toMediaItem())
         if (it.playbackState == Player.STATE_IDLE) it.prepare()
+    }
+
+    /** Phát bài ở vị trí [index] ([QueueEntry.index]); chọn bài hiện tại thì chỉ phát tiếp. */
+    fun playAt(index: Int) = run {
+        if (index in 0 until it.mediaItemCount) {
+            if (index != it.currentMediaItemIndex) it.seekToDefaultPosition(index)
+            Util.handlePlayButtonAction(it)
+        }
     }
 
     fun removeFromQueue(index: Int) = run {
@@ -204,7 +214,8 @@ class PlayerConnection(
         }
     }
 
-    fun messageShown() = _state.update { it.copy(message = null) }
+    /** Chỉ xóa đúng [message] đã hiện: thông báo mới hơn tới trong lúc đó vẫn chờ hiện. */
+    fun messageShown(message: String) = _state.update { if (it.message == message) it.copy(message = null) else it }
 
     /** Trình phát dừng hẳn sau khi cả hàng chờ lỗi; chọn bài khác thì phải chuẩn bị lại. */
     private fun Player.prepareIfStopped() {

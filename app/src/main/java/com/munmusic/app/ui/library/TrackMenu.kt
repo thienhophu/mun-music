@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
 import com.munmusic.app.library.Track
 import com.munmusic.app.ui.MunSheet
+import com.munmusic.app.ui.SecondaryText
 import kotlinx.coroutines.launch
 
 /** Menu của một bài, mở từ nút ba chấm trong danh sách. */
@@ -34,9 +36,12 @@ import kotlinx.coroutines.launch
 fun TrackMenu(track: Track, onPlayNext: () -> Unit, onAddToQueue: () -> Unit, onDismiss: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val tap = remember(track) { Once() }
     val choose: (() -> Unit) -> Unit = { action ->
-        action()
-        scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
+        tap {
+            action()
+            scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
+        }
     }
 
     MunSheet(onDismiss, sheet) {
@@ -55,6 +60,17 @@ fun TrackMenu(track: Track, onPlayNext: () -> Unit, onAddToQueue: () -> Unit, on
             MenuItem(R.string.play_next) { choose(onPlayNext) }
             MenuItem(R.string.add_to_queue) { choose(onAddToQueue) }
         }
+    }
+}
+
+/** Chỉ cho lần chạm đầu đi qua: tấm trượt còn nhận chạm trong lúc đang đóng. */
+internal class Once {
+    private var done = false
+
+    operator fun invoke(action: () -> Unit) {
+        if (done) return
+        done = true
+        action()
     }
 }
 

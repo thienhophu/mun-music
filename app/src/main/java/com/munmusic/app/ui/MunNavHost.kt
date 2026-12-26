@@ -3,6 +3,7 @@ package com.munmusic.app.ui
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,8 +24,6 @@ import com.munmusic.app.ui.library.folderName
 
 private const val LIBRARY = "library"
 private const val SEARCH = "search"
-private const val ALBUM = "album"
-private const val ARTIST = "artist"
 private const val FOLDER = "folder"
 
 /** [playingId] là bài đang phát; [onPlay] nhận danh sách đang xem và vị trí bài được chọn. */
@@ -36,7 +35,8 @@ fun MunNavHost(
     onPlay: (tracks: List<Track>, startIndex: Int) -> Unit = { _, _ -> },
     onMore: (Track) -> Unit = {},
 ) {
-    val nav = rememberNavController()
+    // Khóa đổi khi bỏ bớt màn hình: ngăn xếp do bản cũ lưu còn trỏ tới màn hình đã xóa, khôi phục nó thì app văng.
+    val nav = key("folders-only") { rememberNavController() }
     val index by library.index.collectAsStateWithLifecycle()
     val loaded by library.loaded.collectAsStateWithLifecycle()
     // Mọi màn hình con đều mở từ thư viện. Quay thẳng về đó thì chạm nút hai lần không ra màn hình trống.
@@ -50,9 +50,7 @@ fun MunNavHost(
                 playingId = playingId,
                 onPlay = onPlay,
                 onMore = onMore,
-                onAlbum = { nav.openGroup(ALBUM, it.id.toString()) },
-                onArtist = { nav.openGroup(ARTIST, it.name) },
-                onFolder = { nav.openGroup(FOLDER, it.path) },
+                onFolder = { nav.openFolder(it.path) },
                 onSearch = { nav.navigate(SEARCH) { launchSingleTop = true } },
                 onAccessGranted = library::refresh,
             )
@@ -60,29 +58,24 @@ fun MunNavHost(
         composable(SEARCH) {
             SearchScreen(index = index, playingId = playingId, onPlay = onPlay, onMore = onMore, onBack = back)
         }
-        listOf(ALBUM, ARTIST, FOLDER).forEach { kind ->
-            composable("$kind?key={key}") { entry ->
-                val key = entry.arguments?.getString("key").orEmpty()
-                val rootName = stringResource(R.string.folder_root)
-                TrackListScreen(
-                    group = remember(index, key) { index.group(kind, key, rootName) },
-                    loaded = loaded,
-                    playingId = playingId,
-                    onPlay = onPlay,
-                    onMore = onMore,
-                    onBack = back,
-                )
-            }
+        composable("$FOLDER?path={path}") { entry ->
+            val path = entry.arguments?.getString("path").orEmpty()
+            val rootName = stringResource(R.string.folder_root)
+            TrackListScreen(
+                group = remember(index, path) { index.folderGroup(path, rootName) },
+                loaded = loaded,
+                playingId = playingId,
+                onPlay = onPlay,
+                onMore = onMore,
+                onBack = back,
+            )
         }
     }
 }
 
-// Khóa nằm sau dấu ? vì tên nghệ sĩ và đường dẫn có thể chứa "/" hoặc rỗng.
-private fun NavHostController.openGroup(kind: String, key: String) =
-    navigate("$kind?key=${Uri.encode(key)}") { launchSingleTop = true }
+// Đường dẫn nằm sau dấu ? vì nó chứa "/" hoặc rỗng.
+private fun NavHostController.openFolder(path: String) =
+    navigate("$FOLDER?path=${Uri.encode(path)}") { launchSingleTop = true }
 
-private fun LibraryIndex.group(kind: String, key: String, rootName: String): TrackGroup? = when (kind) {
-    ALBUM -> albums.find { it.id.toString() == key }?.let { TrackGroup(it.title, it.artist, it.tracks) }
-    ARTIST -> artists.find { it.name == key }?.let { TrackGroup(it.name, null, it.tracks) }
-    else -> folders.find { it.path == key }?.let { TrackGroup(folderName(it.path, rootName), it.path, it.tracks) }
-}
+private fun LibraryIndex.folderGroup(path: String, rootName: String): TrackGroup? =
+    folders.find { it.path == path }?.let { TrackGroup(folderName(it.path, rootName), it.path, it.tracks) }

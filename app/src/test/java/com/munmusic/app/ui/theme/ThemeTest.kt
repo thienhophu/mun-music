@@ -17,7 +17,7 @@ class ThemeTest {
     fun secondaryTextIsReadableOnBackground() = assertContrast(MunColors.TextSecondary, atLeast = 4.5)
 
     @Test
-    fun dividersStandOutFromBothBackgrounds() {
+    fun raisedSurfacesStandOutFromBothBackgrounds() {
         assertContrast(MunColors.Raised, atLeast = 1.2)
         assertContrast(MunColors.Raised, atLeast = 1.2, on = MunColors.Surface)
     }

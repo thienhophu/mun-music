@@ -4,16 +4,12 @@ import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
 
-private const val MANY_ARTISTS = "Nhiều nghệ sĩ"
-
 private val COMBINING_MARKS = Regex("\\p{Mn}+")
 private val WHITESPACE = Regex("\\s+")
 
 /** Thư viện đã nhóm sẵn. Không đổi sau khi tạo: nhạc thay đổi thì dựng index mới. */
 class LibraryIndex(tracks: List<Track>) {
     val tracks: List<Track>
-    val albums: List<Album>
-    val artists: List<Artist>
     val folders: List<Folder>
 
     /** Chữ để tìm của từng bài, cùng thứ tự với [tracks]; bỏ dấu một lần ở đây để gõ tìm không bị khựng. */
@@ -25,21 +21,11 @@ class LibraryIndex(tracks: List<Track>) {
         // Collator không an toàn khi nhiều luồng dùng chung, nên mỗi lần dựng index tạo một cái riêng.
         val vietnamese = Collator.getInstance(Locale.forLanguageTag("vi-VN"))
         val byTitle = Comparator<Track> { a, b -> vietnamese.compare(a.title, b.title) }
-        val byTrackNumber = compareBy<Track>({ it.trackNumber == 0 }, { it.trackNumber }).then(byTitle)
 
         this.tracks = tracks.sortedWith(byTitle)
         searchTexts = this.tracks.map { fold("${it.title} ${it.artist} ${it.album}") }
         byId = tracks.associateBy { it.id }
 
-        albums = this.tracks.groupBy { it.albumId }
-            .map { (id, group) ->
-                val artist = group.map { it.artist }.distinct().singleOrNull() ?: MANY_ARTISTS
-                Album(id, group.first().album, artist, group.sortedWith(byTrackNumber))
-            }
-            .sortedWith { a, b -> vietnamese.compare(a.title, b.title) }
-        artists = this.tracks.groupBy { it.artist }
-            .map { (name, group) -> Artist(name, group) }
-            .sortedWith { a, b -> vietnamese.compare(a.name, b.name) }
         folders = this.tracks.groupBy { it.relativePath }
             .map { (path, group) -> Folder(path, group) }
             .sortedWith { a, b -> vietnamese.compare(a.path, b.path) }

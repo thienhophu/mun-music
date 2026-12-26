@@ -73,7 +73,7 @@ class LibraryRepository(
             throw e
         } catch (e: Exception) {
             // Thiếu quyền hoặc MediaStore lỗi: giữ thư viện đang có, lần quét sau thử lại.
-            Log.w("LibraryRepository", "Quét nhạc thất bại", e)
+            Log.w("LibraryRepository", "Music scan failed", e)
         }
         _loaded.value = true
     }

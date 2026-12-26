@@ -268,7 +268,7 @@ private fun Controls(state: PlayerState, player: PlayerConnection) {
         ModeButton(
             icon = R.drawable.ic_shuffle,
             label = stringResource(R.string.shuffle),
-            mode = stringResource(if (state.shuffle) R.string.state_on else R.string.state_off),
+            mode = stringResource(if (state.shuffle) R.string.mode_on else R.string.mode_off),
             active = state.shuffle,
             onClick = player::toggleShuffle,
         )
@@ -288,7 +288,7 @@ private fun Controls(state: PlayerState, player: PlayerConnection) {
                 when (state.repeatMode) {
                     Player.REPEAT_MODE_ALL -> R.string.repeat_all
                     Player.REPEAT_MODE_ONE -> R.string.repeat_one
-                    else -> R.string.state_off
+                    else -> R.string.mode_off
                 },
             ),
             active = state.repeatMode != Player.REPEAT_MODE_OFF,

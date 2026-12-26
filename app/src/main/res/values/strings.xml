@@ -49,8 +49,8 @@
     <string name="seek_state">%1$s of %2$s</string>
     <string name="shuffle">Shuffle</string>
     <string name="repeat">Repeat</string>
-    <string name="state_on">On</string>
-    <string name="state_off">Off</string>
+    <string name="mode_on">On</string>
+    <string name="mode_off">Off</string>
     <string name="repeat_all">All songs</string>
     <string name="repeat_one">This song</string>
 

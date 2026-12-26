@@ -6,6 +6,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 import java.text.Normalizer
 
@@ -34,6 +35,12 @@ class EnglishTextTest {
                 .toList()
         }
         assertEquals(emptyList<String>(), found)
+    }
+
+    /** Thư viện kèm theo chữ của nhiều thứ tiếng; máy đặt tiếng Việt thì chữ đó không được chen vào. */
+    @Test @Config(qualifiers = "vi-rVN") fun textFromLibrariesIsEnglish() {
+        assertEquals("On", resources.getString(androidx.compose.ui.R.string.state_on))
+        assertEquals("Close sheet", resources.getString(androidx.compose.ui.R.string.close_sheet))
     }
 
     @Test fun songCountsUseTheRightPlural() {

@@ -25,6 +25,7 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **BOM** | Danh sách phiên bản của một nhóm thư viện đã được thử đi cùng nhau. | [[2.1 Project setup and build]] |
 | **Jetpack Compose** | Cách viết giao diện Android bằng hàm Kotlin, không dùng file XML layout. | [[2.1 Project setup and build]] |
 | **Robolectric** | Giả lập Android trên PC để chạy test không cần điện thoại. | [[2.1 Project setup and build]] |
+| **R8** | Công cụ thu nhỏ và tối ưu app khi build bản release. | [[2.1 Project setup and build]] |
 | **JUnit** | Công cụ viết và chạy test cho code Kotlin, Java. | [[3.1 Grouping and Vietnamese search]] |
 | **NFD** | Cách ghi Unicode tách chữ có dấu thành chữ gốc cộng các dấu rời. | [[3.1 Grouping and Vietnamese search]] |
 | **Collator** | Bộ so sánh chuỗi theo thứ tự bảng chữ cái của một ngôn ngữ. | [[3.1 Grouping and Vietnamese search]] |

@@ -2,6 +2,7 @@ package com.munmusic.app.ui
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -28,8 +29,6 @@ import com.munmusic.app.ui.library.TrackListScreen
 import com.munmusic.app.ui.library.folderName
 import com.munmusic.app.ui.transfer.TransferScreen
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 private const val LIBRARY = "library"
 private const val SEARCH = "search"
@@ -58,9 +57,9 @@ fun MunNavHost(
     val playlists by collection.playlists.collectAsStateWithLifecycle(null)
     val favorites by collection.favorites.collectAsStateWithLifecycle(null)
     val readFailures by collection.readFailures.collectAsStateWithLifecycle()
-    // Tiến độ đổi liên tục; thư viện chỉ cần biết đang bật hay tắt.
-    val receiving by remember(transfer) { transfer.map { it is TransferState.Running }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(transfer.value is TransferState.Running)
+    // Tiến độ đổi liên tục; derivedStateOf để thư viện chỉ vẽ lại khi bật hoặc tắt.
+    val transferState = transfer.collectAsStateWithLifecycle()
+    val receiving by remember(transferState) { derivedStateOf { transferState.value is TransferState.Running } }
     val onTrackMore: (Track) -> Unit = { onMore(it, emptyList()) }
     // Mọi màn hình con đều mở từ thư viện. Quay thẳng về đó thì chạm nút hai lần không ra màn hình trống.
     val back: () -> Unit = { nav.popBackStack(LIBRARY, inclusive = false) }

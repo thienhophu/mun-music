@@ -17,6 +17,21 @@ android {
         testInstrumentationRunner = "com.munmusic.app.PlainAppRunner"
     }
 
+    // App chỉ dùng tiếng Anh. Không lọc thì chữ tiếng Việt có sẵn trong Compose và Media3 lọt vào giữa.
+    androidResources {
+        localeFilters += "en"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Cùng khóa với bản debug, để "adb install -r" thay bản đang cài mà playlist của người dùng còn nguyên.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -31,6 +46,11 @@ android {
         // Ktor ghi log qua SLF4J; app không có nơi ghi nên tắt lời nhắc của nó trong test.
         unitTests.all { it.systemProperty("slf4j.internal.verbosity", "ERROR") }
     }
+}
+
+// File đối chiếu tên hàm Compose cho stack trace cần tải thêm một thư viện; app không gửi báo cáo lỗi đi đâu nên không cần.
+composeCompiler {
+    includeComposeMappingFile = false
 }
 
 // Room ghi lược đồ database ra file JSON để lần đổi phiên bản sau viết được migration; file này được commit.

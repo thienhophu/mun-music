@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.NoSampleRenderer
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -30,6 +31,13 @@ internal fun track(id: Long, title: String = "Song $id") = Track(
 
 internal fun tracks(ids: LongRange) = ids.map { track(it) }
 
+/** Không phát tiếng, nên ExoPlayer tự đếm thời gian. Âm thanh giả của Robolectric thì "phát" hết bài trong chớp mắt. */
+@UnstableApi
+private class NoSound : NoSampleRenderer() {
+    override fun getName() = "NoSound"
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) = Unit
+}
+
 /** ExoPlayer thật, nhưng mỗi bài là khoảng lặng; bài nào [isMissing] thì trỏ tới file không tồn tại. */
 @UnstableApi
 internal fun testExoPlayer(isMissing: (MediaItem) -> Boolean = { false }): ExoPlayer {
@@ -48,6 +56,7 @@ internal fun testExoPlayer(isMissing: (MediaItem) -> Boolean = { false }): ExoPl
     }
     return ExoPlayer.Builder(RuntimeEnvironment.getApplication())
         .setMediaSourceFactory(factory)
+        .setRenderersFactory { _, _, _, _, _ -> arrayOf(NoSound()) }
         .build()
 }
 

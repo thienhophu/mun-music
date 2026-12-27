@@ -12,6 +12,7 @@ import com.munmusic.app.playback.LyricScreen.Idle
 import com.munmusic.app.playback.LyricScreen.Lines
 import com.munmusic.app.playback.LyricScreen.Loading
 import com.munmusic.app.playback.LyricScreen.None
+import com.munmusic.app.playback.LyricScreen.Off
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -223,9 +224,16 @@ class CarLyricsTest {
         assertFalse(lyrics.isOn.value)
     }
 
-    @Test fun aCarWithoutTheButtonOrTheTabLoadsNothing() {
-        start(on = false)
+    /** Mở to trên xe thì Android Auto theo dõi mọi tab, kể cả tab không ở trước mặt. */
+    @Test fun withTheButtonOffAnOpenAppLoadsNothing() {
+        val lyrics = start(on = false)
+        lyrics.openTab()
+        player.seekToNextMediaItem()
         settle()
+        assertEquals(Off, lyrics.screen.value)
+        player.clearMediaItems()
+        settle()
+        assertEquals("the reason stays the same", Off, lyrics.screen.value)
         assertEquals(emptyList<Long>(), loaded)
     }
 
@@ -250,17 +258,17 @@ class CarLyricsTest {
         assertEquals(listOf(true, false), saved)
     }
 
-    @Test fun theTabWorksWithTheButtonOff() {
+    @Test fun theButtonFillsAndEmptiesTheTab() {
         val lyrics = start(on = false)
         lyrics.openTab()
         player.seekTo(10_000)
-        lyrics.tabShows(Lines(listOf("A", "B", "C", "D", "E"), singing = true))
-        assertEquals("Song 1" to "Artist", seen)
+        lyrics.tabShows(Off)
         lyrics.toggle()
+        lyrics.tabShows(Lines(listOf("A", "B", "C", "D", "E"), singing = true))
         shows("A", "B")
         lyrics.toggle()
+        lyrics.tabShows(Off)
         shows("Song 1", "Artist")
-        assertEquals("the open tab keeps its lyrics", 1, loaded.size)
     }
 
     @Test fun theTabSaysWhyItIsEmpty() {

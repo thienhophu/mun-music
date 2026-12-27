@@ -39,6 +39,9 @@ private const val MAX_ROWS = 8
 
 /** Nội dung của tab Lyrics trên xe. */
 sealed interface LyricScreen {
+    /** Nút Lyrics đang tắt. */
+    data object Off : LyricScreen
+
     /** Chưa có bài nào. */
     data object Idle : LyricScreen
     data object Loading : LyricScreen
@@ -51,11 +54,11 @@ sealed interface LyricScreen {
 
 /**
  * Lyric của bài đang phát, cho màn hình xe. Khi [isOn] thì lyric hiện qua [player]: app đang mở to thì câu đang hát thay tên
- * bài, còn ở thẻ nhỏ cạnh bản đồ thì nằm trong ảnh bìa do [drawCover] vẽ. [screen] là nội dung của tab Lyrics, và có người
- * nghe nó nghĩa là tab đang mở.
+ * bài, còn ở thẻ nhỏ cạnh bản đồ thì nằm trong ảnh bìa do [drawCover] vẽ. [screen] là nội dung của tab Lyrics.
  *
- * Chỉ gọi [load] khi đang nối xe và một trong hai chỗ đó cần: mỗi bài mới là một lần gửi tên bài ra mạng. Chỉ thức dậy
- * đúng lúc phải đổi câu; tạm dừng thì không chạy gì. Tạo và gọi trên luồng chính.
+ * Chỉ gọi [load] khi đang nối xe và [isOn]: mỗi bài mới là một lần gửi tên bài ra mạng. Không dựa vào tab Lyrics, vì app
+ * mở to thì Android Auto theo dõi mọi tab và không cho biết tab nào ở trước mặt. Chỉ thức dậy đúng lúc phải đổi câu;
+ * tạm dừng thì không chạy gì. Tạo và gọi trên luồng chính.
  */
 @UnstableApi
 internal class CarLyrics(
@@ -95,12 +98,11 @@ internal class CarLyrics(
         scope.launch(Dispatchers.Main) {
             openLists.map { it.isEmpty() }.distinctUntilChanged().collect { changes.update { it + 1 } }
         }
-        val needed = combine(this.inCar, _isOn, _screen.subscriptionCount) { car, on, readers -> car && (on || readers > 0) }
         scope.launch(Dispatchers.Main) {
-            combine(needed.distinctUntilChanged(), song, ::Pair).collectLatest { (isNeeded, item) ->
+            combine(this@CarLyrics.inCar, _isOn, song, ::Triple).collectLatest { (car, on, item) ->
                 player.clear()
                 _screen.value = waitingFor(item)
-                if (isNeeded && item != null) follow(item)
+                if (car && on && item != null) follow(item)
             }
         }
     }
@@ -108,7 +110,6 @@ internal class CarLyrics(
     fun toggle() {
         _isOn.update { !it }
         saveOn(_isOn.value)
-        changes.update { it + 1 }
     }
 
     /** Xe vừa mở một danh sách. */
@@ -121,7 +122,11 @@ internal class CarLyrics(
         if (events.containsAny(*TIMING_EVENTS)) changes.update { it + 1 }
     }
 
-    private fun waitingFor(item: MediaItem?) = if (item == null) LyricScreen.Idle else LyricScreen.Loading
+    private fun waitingFor(item: MediaItem?) = when {
+        !_isOn.value -> LyricScreen.Off
+        item == null -> LyricScreen.Idle
+        else -> LyricScreen.Loading
+    }
 
     private suspend fun follow(item: MediaItem) {
         val track = item.toTrack()
@@ -148,11 +153,11 @@ internal class CarLyrics(
             if (player.currentMediaItem?.mediaId != mediaId) return
             val position = player.currentPosition + LEAD_MS
             val moment = lyrics.at(position)
-            if (_isOn.value && openLists.value.isEmpty()) {
+            if (openLists.value.isEmpty()) {
                 val isOver = moment.current == null && moment.upcoming.isEmpty()
                 if (isOver) player.clear() else player.showCover(mediaId, drawCover(track, moment))
             } else {
-                val lines = moment.twoLines()?.takeIf { _isOn.value }
+                val lines = moment.twoLines()
                 if (lines == null) player.clear() else player.show(mediaId, lines.first, lines.second)
             }
             _screen.value = LyricScreen.Lines(

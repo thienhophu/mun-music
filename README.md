@@ -56,7 +56,7 @@ App không cài từ Play Store nên phải cho phép một lần:
 
 **Lời bài hát trên xe:** mở player lớn trên xe và bấm nút Lyrics. Tên bài và ca sĩ đổi thành câu đang hát. Khi chia màn hình với bản đồ, lyric nằm trong ảnh bìa của thẻ nhạc. Tab `Lyrics` hiện thêm vài câu kế tiếp.
 
-- Khi đang nối xe, và nút Lyrics đang bật hoặc tab Lyrics đang mở, app gửi **tên bài và ca sĩ** của bài đang phát tới [LRCLIB](https://lrclib.net) để tìm lời. Tắt cả hai thì không gửi gì.
+- Khi đang nối xe và nút Lyrics đang bật, app gửi **tên bài và ca sĩ** của bài đang phát tới [LRCLIB](https://lrclib.net) để tìm lời. Tắt nút thì không gửi gì.
 - Lời đã tải được lưu trên máy, lần sau không cần mạng. Không phải bài nào cũng có lời.
 
 ## Kết quả đo

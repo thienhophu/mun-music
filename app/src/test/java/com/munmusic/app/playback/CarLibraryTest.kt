@@ -267,6 +267,7 @@ class CarLibraryTest {
 
     @Test fun theLyricsTabSaysWhyItIsEmpty() = runBlocking {
         for ((screen, text) in listOf(
+            LyricScreen.Off to "Turn on Lyrics in the player to see them here",
             LyricScreen.Idle to "Play a song to see its lyrics",
             LyricScreen.Loading to "Looking for lyrics…",
             LyricScreen.None to "No synced lyrics for this song",

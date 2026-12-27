@@ -113,6 +113,7 @@
     <!-- Trên màn hình xe. -->
     <string name="car_loading">Still reading your music. Try again in a moment.</string>
     <string name="car_no_access">Allow music access in Mun Music on your phone</string>
+    <string name="car_lyrics_off">Turn on Lyrics in the player to see them here</string>
     <string name="car_lyrics_idle">Play a song to see its lyrics</string>
     <string name="car_lyrics_loading">Looking for lyrics…</string>
     <string name="car_lyrics_none">No synced lyrics for this song</string>

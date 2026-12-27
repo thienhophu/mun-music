@@ -569,13 +569,16 @@ class CarControlsTest {
         waitUntil("the title") { car.lines?.first == "Song 1" }
     }
 
-    @Test fun openingTheTabLoadsLyricsWithTheButtonOff() {
+    @Test fun theTabNeedsTheButton() {
         val (_, service, car) = inCarWithLyrics()
         waitUntil("the button") { car.buttons.first() == "Lyrics off" }
         var rows = emptyList<String>()
         val close = open(service, "lyrics") { rows = it }
+        waitUntil("how to turn them on") { rows == listOf("Turn on Lyrics in the player to see them here") }
+        settle()
+        assertEquals(1, rows.size)
+        car.press("Lyrics off")
         waitUntil("the lines") { rows == listOf("▶\uFE0E A", "\u2003 B") }
-        assertEquals("Song 1", car.lines?.first)
         close()
     }
 

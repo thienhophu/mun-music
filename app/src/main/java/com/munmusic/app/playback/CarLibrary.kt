@@ -89,11 +89,12 @@ class CarLibrary(
     private val loading = message("loading", R.string.car_loading)
     private val noAccess = message("access", R.string.car_no_access)
     private val readFailed = message("read", R.string.read_failed)
+    private val lyricsOff = message("lyrics_off", R.string.car_lyrics_off)
     private val noSong = message("lyrics_idle", R.string.car_lyrics_idle)
     private val lyricsLoading = message("lyrics_loading", R.string.car_lyrics_loading)
     private val noLyrics = message("lyrics_none", R.string.car_lyrics_none)
     private val lyricsFailed = message("lyrics_failed", R.string.car_lyrics_failed)
-    private val messages = listOf(loading, noAccess, readFailed, noSong, lyricsLoading, noLyrics, lyricsFailed)
+    private val messages = listOf(loading, noAccess, readFailed, lyricsOff, noSong, lyricsLoading, noLyrics, lyricsFailed)
 
     /** Trang [page] của danh sách [parentId], hoặc null nếu không có danh sách đó. Chỉ dựng item của trang được hỏi. */
     suspend fun children(parentId: String, page: Int = 0, pageSize: Int = Int.MAX_VALUE): List<MediaItem>? =
@@ -234,6 +235,7 @@ class CarLibrary(
     }
 
     private fun lyricRows(screen: LyricScreen = lyrics.value): List<MediaItem> = when (screen) {
+        LyricScreen.Off -> listOf(lyricsOff)
         LyricScreen.Idle -> listOf(noSong)
         LyricScreen.Loading -> listOf(lyricsLoading)
         LyricScreen.None -> listOf(noLyrics)

@@ -54,6 +54,8 @@ class LyricsTest {
             "Anh chạy xe qua con đường" to "ngày xưa mình từng đi qua",
             lines("Anh chạy xe qua con đường ngày xưa mình từng đi qua", "B"),
         )
+        val words = "một hai ba bốn năm sáu bảy tám chín mười một hai ba bốn năm sáu bảy tám"
+        assertEquals("the second row holds about 28 letters", "hai ba bốn năm sáu bảy tám", lines(words, null)!!.second)
         assertEquals("nowhere to cut", "x".repeat(50) to "B", lines("x".repeat(50), "B"))
     }
 }

@@ -5,6 +5,9 @@ import kotlin.math.abs
 /** Câu dài hơn thì chiếm cả hai dòng chữ trên xe. */
 private const val LONG_LINE = 40
 
+/** Thẻ nhạc hẹp cho dòng trên xuống hàng, nhưng cắt cụt dòng dưới nếu dài hơn chừng này. */
+private const val SECOND_ROW = 28
+
 /** Nghỉ ngắn hơn thì giữ câu cũ, để chữ không nháy. */
 private const val SHORT_REST_MS = 4_000L
 
@@ -78,6 +81,7 @@ fun parseLrc(text: String): Lyrics? {
 /** Hai dòng chữ trên xe, hoặc null khi đang nghỉ. */
 fun LyricMoment.twoLines(): Pair<String, String>? {
     val line = current ?: return null
-    val cut = if (line.length > LONG_LINE) line.indices.filter { line[it] == ' ' }.minByOrNull { abs(it - line.length / 2) } else null
+    val spaces = if (line.length > LONG_LINE) line.indices.filter { line[it] == ' ' } else emptyList()
+    val cut = spaces.filter { line.length - it - 1 <= SECOND_ROW }.ifEmpty { spaces }.minByOrNull { abs(it - line.length / 2) }
     return if (cut == null) line to next.orEmpty() else line.take(cut) to line.drop(cut + 1)
 }

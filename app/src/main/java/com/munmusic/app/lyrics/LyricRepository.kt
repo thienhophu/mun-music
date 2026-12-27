@@ -14,6 +14,10 @@ import java.security.MessageDigest
 /** Sau chừng này thì hỏi lại bài không có lyric: có thể đã có người đóng góp. */
 private const val ASK_AGAIN_MS = 30L * 24 * 60 * 60 * 1_000
 
+/** Ca sĩ thứ hai trở đi. Không cắt ở dấu gạch chéo dính liền, như AC/DC. */
+private val OTHER_ARTISTS = Regex("""\s*[,;].*|\s+(?:&|/|x|feat\.?|ft\.?)\s.*""", RegexOption.IGNORE_CASE)
+private val FEATURING = Regex("""\s*[(\[](?:feat|ft)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+
 sealed interface LyricResult {
     data class Found(val lyrics: Lyrics) : LyricResult
 
@@ -31,6 +35,12 @@ class LyricRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val oneAtATime = Mutex()
+
+    /** Những gì gửi đi. Kho lyric tìm bản có đủ mọi chữ được gửi, nên tên phụ làm hụt kết quả. */
+    private class Question(track: Track) {
+        val title = track.title.replace(FEATURING, "").trim().ifEmpty { track.title }
+        val artist = track.artist.replace(OTHER_ARTISTS, "").trim().ifEmpty { track.artist }
+    }
 
     suspend fun load(track: Track): LyricResult {
         // Thiếu ca sĩ hay độ dài thì không biết bản nào đúng, nên cũng không gửi gì đi.
@@ -55,7 +65,7 @@ class LyricRepository(
 
     private fun ask(track: Track): LyricResult {
         val lrc = try {
-            find(track.title, track.artist, track.durationMs)
+            Question(track).run { find(title, artist, track.durationMs) }
         } catch (e: IOException) {
             // Chỉ ghi loại lỗi: nội dung lỗi có thể chứa địa chỉ, và trong đó có tên bài.
             Log.i("LyricRepository", "Lyrics: failed, ${e.javaClass.simpleName}")
@@ -82,7 +92,7 @@ class LyricRepository(
 
     /** Sửa thẻ nhạc thì thành file khác, nên bài được hỏi lại. */
     private fun fileOf(track: Track): File {
-        val key = "${track.title}\n${track.artist}\n${track.durationMs / 1_000}"
+        val key = Question(track).run { "$title\n$artist\n${track.durationMs / 1_000}" }
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
         return File(dir, "$hash.lrc")
     }

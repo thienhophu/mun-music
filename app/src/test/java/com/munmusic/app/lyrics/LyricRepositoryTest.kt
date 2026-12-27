@@ -21,6 +21,7 @@ class LyricRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
     private val dir by lazy { File(folder.root, "lyrics") }
     private var asked = 0
+    private var question: Pair<String, String>? = null
     private var offline = false
     private var lrc: String? = "[00:01]A"
     private var clock = System.currentTimeMillis()
@@ -28,7 +29,8 @@ class LyricRepositoryTest {
 
     private fun newRepo(dir: File = this.dir) = LyricRepository(
         dir,
-        { _, _, _ ->
+        { title, artist, _ ->
+            question = title to artist
             asked++
             if (offline) throw IOException("offline") else lrc
         },
@@ -64,6 +66,16 @@ class LyricRepositoryTest {
         assertEquals(None, repo.load(track(1).copy(artist = "Unknown artist")))
         assertEquals(None, repo.load(track(2).copy(durationMs = 0)))
         assertEquals(0, asked)
+    }
+
+    @Test fun onlyTheFirstArtistAndThePlainTitleAreSent() = runBlocking {
+        fun sent(title: String, artist: String) = runBlocking { repo.load(track(1).copy(title = title, artist = artist)) }.let { question }
+        assertEquals("Ở Lại Đây" to "Gill", sent("Ở Lại Đây", "Gill,   Yang"))
+        assertEquals("T" to "A", sent("T (feat. B)", "A ft. B"))
+        assertEquals("T (Remix)" to "A", sent("T [ft. C & D] (Remix)", "A & B"))
+        assertEquals("T" to "AC/DC", sent("T", "AC/DC"))
+        assertEquals("U" to "A", sent("U", "A / B"))
+        assertEquals("(feat. B)" to ", B", sent("(feat. B)", ", B"))
     }
 
     @Test fun editedTagsAreAskedForAgain() = runBlocking {

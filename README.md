@@ -99,7 +99,7 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 - **Nhận nhạc không tự tắt.** Quên tắt thì điện thoại không ngủ được và tốn pin.
 - **Đường truyền là HTTP, không mã hóa.** Chỉ dùng trên WiFi tin cậy, không dùng WiFi quán cà phê.
-- **Bản release ký bằng khóa debug của máy tính đã build.** Build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
+- **Bản release ký bằng khóa debug của một máy tính.** GitHub dùng cùng khóa đó khi build theo tag. Tự build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
 - **Hàng chờ rất dài làm app khựng.** Mở một danh sách 5000 bài thì app giật khoảng 6 giây, có lúc đứng gần 3 giây; mỗi lần sang bài cũng có thể khựng. Vài trăm bài thì ít hơn nhiều (chưa đo).
 - **Danh sách dài trên xe bị cắt** ở khoảng 150 đến 350 bài và có dòng `Showing the first ... of ...`. Tìm kiếm, thư mục và hàng chờ vẫn tới được mọi bài.
 - **Chip âm thanh chỉ giải mã giúp một số file.** Trên Pixel 7: M4A và MP3 không ghi phần đệm. MP3 có ghi phần đệm (thường gặp, do LAME tạo), AAC rời, FLAC, WAV, Opus phát theo cách thường: nghe vẫn bình thường, chỉ không tiết kiệm pin thêm.
@@ -113,7 +113,7 @@ Sáu script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ �
 | Script | Làm gì |
 |---|---|
 | `check.ps1` | test, lint, build; không cần điện thoại |
-| `release.ps1` | tạo bản phát hành theo version; thêm `-Publish` để đưa APK lên GitHub |
+| `release.ps1` | kiểm tra trước khi ra version mới; thêm `-Publish` để đẩy tag, GitHub tự build và đưa APK lên |
 | `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
 | `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
 | `lyric-song.ps1` | phát một bài đã biết là có lyric, để thử lyric trên xe; `-Add` để thêm bài |

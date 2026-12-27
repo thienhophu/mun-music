@@ -54,6 +54,11 @@ App không cài từ Play Store nên phải cho phép một lần:
 4. Mở Mun Music trên điện thoại một lần và cho phép đọc nhạc.
 5. Vẫn không thấy trên xe thì vào "Tùy chỉnh trình chạy" (Customize launcher), đánh dấu Mun Music.
 
+**Lời bài hát trên xe:** mở player lớn trên xe và bấm nút Lyrics. Tên bài và ca sĩ đổi thành câu đang hát, kể cả khi chia màn hình với bản đồ. Tab `Lyrics` hiện thêm vài câu kế tiếp.
+
+- Khi đang nối xe, và nút Lyrics đang bật hoặc tab Lyrics đang mở, app gửi **tên bài và ca sĩ** của bài đang phát tới [LRCLIB](https://lrclib.net) để tìm lời. Tắt cả hai thì không gửi gì.
+- Lời đã tải được lưu trên máy, lần sau không cần mạng. Không phải bài nào cũng có lời.
+
 ## Kết quả đo
 
 Đo ngày 2026-12-27 trên Pixel 7, Android 16, bản release, trừ chỗ ghi khác.
@@ -101,13 +106,14 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 ## Cho người sửa code
 
-Bốn script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
+Năm script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
 
 | Script | Làm gì |
 |---|---|
 | `check.ps1` | test, lint, build; không cần điện thoại |
 | `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
 | `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
+| `lyric-song.ps1` | phát một bài đã biết là có lyric, để thử lyric trên xe; `-Add` để thêm bài |
 | `car-test.ps1` | mở xe giả lập Desktop Head Unit; `-Keys` thử các nút điều khiển, có phát ra tiếng; `-Sessions` xem app nào đang giữ nút |
 
 ```powershell

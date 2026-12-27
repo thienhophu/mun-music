@@ -34,7 +34,7 @@ Mở app và cho phép đọc nhạc. Lần sau cài bản mới cũng dùng đ�
 
 ## Phát ra loa Google
 
-Chưa thử với loa thật.
+Đã thử với loa Google thật ngày 2026-12-27, chạy ổn (không ghi kết quả từng bước).
 
 1. Điện thoại và loa cùng một mạng WiFi. Điện thoại phải có Google Play services.
 2. Ở màn hình đang phát, bấm nút thiết bị dưới các nút điều khiển và chọn loa. Nhạc chuyển sang loa từ chỗ đang nghe; phím âm lượng chỉnh loa.
@@ -79,7 +79,7 @@ Ba dòng "trong máy" đo bằng test gửi và nhận ngay trên điện thoạ
 ## Chưa kiểm tra
 
 - Kéo thả thật từ trình duyệt vào điện thoại, tốc độ của việc đó, rớt WiFi giữa chừng, gửi khi tắt màn hình, hotspot.
-- Android Auto trên màn hình xe hoặc xe thật.
+- Android Auto trên xe thật và nút vô lăng. Với màn hình xe giả lập (Desktop Head Unit) thì đã chạy ổn.
 - Bấm nút bằng tay trên màn hình khóa và thông báo, icon trộn bài và lặp lại trong thông báo, tai nghe, rút tai nghe, cuộc gọi.
 - Khi chip âm thanh đang giải mã: tua, đổi hàng chờ trong 10 giây cuối bài, tắt màn hình lâu hơn 60 giây, hai bài nối liền mạch.
 - Kéo một bài trong playlist dài hơn một màn hình, cỡ chữ lớn của máy trên bản này, trình đọc màn hình TalkBack.

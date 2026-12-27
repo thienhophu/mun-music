@@ -491,4 +491,63 @@ class CarControlsTest {
         car.press("Shuffle off")
         waitUntil("other buttons still work") { car.buttons.first() == "Shuffle on" }
     }
+
+    /** Đang nối xe, dừng ở câu "A" của Song 1; bài đó đã có lyric trong máy nên không hỏi mạng. */
+    private fun inCarWithLyrics(): Triple<FakeCar, PlaybackService, CarSide> {
+        media.durationMs = 180_000
+        media.artist = "Artist"
+        app.container.library.refresh()
+        val index = app.container.library.index
+        waitUntil("lengths") { index.value.tracks.all { it.durationMs > 0 } }
+        val songs = index.value.tracks.sortedBy { it.id }
+        songs.forEach { app.container.lyrics.save(it, if (it.id == 1L) "[00:10]A\n[00:14]B" else null) }
+        val phone = FakeCar(app).apply { connected = true }
+        val service = start()
+        val car = service.car()
+        service.session.player.run {
+            setMediaItems(songs.map { it.toMediaItem() })
+            prepare()
+            waitUntil("open") { isCurrentMediaItemSeekable }
+            seekTo(10_000)
+        }
+        return Triple(phone, service, car)
+    }
+
+    private val CarSide.lines
+        get() = metadata?.run { getString(MediaMetadataCompat.METADATA_KEY_TITLE) to getString(MediaMetadataCompat.METADATA_KEY_ARTIST) }
+
+    @Test fun theLyricsButtonSwapsTheTitleInTheCar() {
+        val (_, _, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons == listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off") }
+        assertEquals("Song 1", car.lines?.first)
+        car.press("Lyrics off")
+        waitUntil("the line") { car.lines == "A" to "B" }
+        waitUntil("the button is on") { car.buttons.first() == "Lyrics on" }
+        car.press("Lyrics on")
+        waitUntil("the title") { car.lines?.first == "Song 1" }
+    }
+
+    @Test fun unpluggingTheCarRestoresThePhone() {
+        val (phone, _, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the line") { car.lines == "A" to "B" }
+        phone.connected = false
+        waitUntil("the title") { car.lines?.first == "Song 1" }
+        waitUntil("the usual buttons") { car.buttons == listOf("Shuffle off", "Not in favorites", "Repeat off") }
+    }
+
+    @Test fun theLyricsChoiceAndTheRealTitleSurviveARestart() {
+        val (_, _, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the line") { car.lines == "A" to "B" }
+        service!!.destroy()
+        val again = start()
+        val carAgain = again.car()
+        browse(again, AUTO)
+        waitUntil("the saved queue") { again.session.player.mediaItemCount == 5 }
+        assertEquals("Song 1", again.session.player.currentMediaItem!!.mediaMetadata.title)
+        waitUntil("still on") { carAgain.buttons.firstOrNull() == "Lyrics on" && carAgain.lines == "A" to "B" }
+    }
 }

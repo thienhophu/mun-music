@@ -346,6 +346,14 @@ class SessionCallbackTest {
         waitUntil("time passed") { System.currentTimeMillis() > end }
     }
 
+    @Test fun theLyricsButtonComesFirstAndOnlyInTheCar() {
+        player.setMediaItem(track(1).toMediaItem())
+        fun names(lyrics: Boolean?) = controlButtons(context, player, emptySet(), lyrics).map { it.displayName.toString() }
+        assertEquals(listOf("Shuffle off", "Not in favorites", "Repeat off"), names(null))
+        assertEquals(listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off"), names(false))
+        assertEquals("Lyrics on", names(true).first())
+    }
+
     @Test fun shuffleAndRepeatButtonsFollowThePlayer() {
         fun buttons() = controlButtons(context, player, emptySet())
         fun icons() = buttons().map { it.icon }

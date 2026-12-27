@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Car lyrics mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600&display=block">
+<style>
+*{box-sizing:border-box;margin:0}body{background:#000;font-family:"Google Sans Flex","Segoe UI",sans-serif;color:#f1f1f1;overflow:hidden}
+.car{position:relative;background:#000;width:1280px;height:720px}.car.hd{width:1920px;height:1080px}
+.abs{position:absolute}.pane{position:absolute;border-radius:18px;overflow:hidden}
+.rail{position:absolute;left:0;top:0;bottom:0;width:80px}.hd .rail{width:92px}
+.rail .t{position:absolute;top:48px;width:100%;text-align:center;font-size:22px}
+.ic{position:absolute;left:50%;margin-left:-27px;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;border:3px solid #444}
+svg{display:block}
+.art{background:linear-gradient(#1d2b4a,#52446b 45%,#c4715a 72%,#1b1a26 73%)}
+/* thẻ nhạc */
+.card .bg{position:absolute;inset:0}.card .shade{position:absolute;inset:0;background:rgba(52,45,48,.62)}
+.card .txt{position:absolute;left:16px;right:16px;bottom:114px}
+.card .l1{font-size:27px;font-weight:500;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .l2{font-size:24px;line-height:32px;color:#e2dcdc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:absolute;height:4px;background:#ffffff40;border-radius:2px}.bar i{display:block;height:4px;background:#f0cdbb;border-radius:2px}
+.play{position:absolute;width:124px;height:64px;border-radius:32px;background:#f0cdbb;display:grid;place-items:center}
+.b{position:absolute;width:40px;height:40px;display:grid;place-items:center;color:#f1f1f1}.off{color:#8d8685}
+.hint{position:absolute;width:84px;height:84px;border-radius:50%;border:4px solid #e8a23d}
+.tabs div{position:absolute;top:14px;width:166px;text-align:center;font-size:24px}.tabs span{display:grid;place-items:center;height:48px;width:80px;margin:0 auto;border-radius:24px}
+.tabs .on span{background:#3b4654}
+.row{position:absolute;left:96px;right:24px;font-size:27px;line-height:34px;color:#ececec;border-bottom:1px solid #3a3c40}
+
+.cap{font-size:25px;color:#111;font-weight:600}
+</style></head><body><script>
+const P={note:'M12 3v10.55A4 4 0 1 0 14 17V7h4V3z',heart:'M12 21.3l-1.4-1.3C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z',
+prev:'M6 6h2v12H6zM18 6v12l-8.5-6z',next:'M16 6h2v12h-2zM6 6l8.5 6L6 18z',play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',
+shuffle:'M10.6 9.2L5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4l-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2z',
+more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',back:'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z',
+folder:'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z',list:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0v6l5-3z',
+queue:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zM17 6v8.2A3 3 0 1 0 19 17V8h3V6z',mic:'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z',
+lyr:'M4 2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2zm2 4v2h12V6zm0 3.5v2h12v-2zM6 13v2h8v-2z',dash:'M3 3h8v18H3zm10 0h8v8h-8zm0 10h8v8h-8z'};
+const s=(n,z=30,c='currentColor')=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${c}"><path fill-rule="evenodd" d="${P[n]}"/></svg>`;
+const map=(x,y,w,h)=>`<div class="pane" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:#f4efe3"><svg width="${w}" height="${h}" viewBox="0 0 770 700" preserveAspectRatio="xMidYMid slice" fill="none">
+<path d="M560-20Q620 120 800 130V-20Z" fill="#c8e6c0"/><path d="M-20 90Q160 150 200 260T420 420 800 470" stroke="#a9d8e8" stroke-width="34"/>
+<g stroke="#cfd3dc" stroke-width="7">${[...Array(11)].map((_,i)=>`<path d="M${-60+i*85}-20L${40+i*78} 720"/><path d="M-20 ${20+i*72}L790 ${-30+i*78}"/>`).join('')}</g>
+<path d="M-20 560L790 330M250-20L420 720" stroke="#b3bccb" stroke-width="18"/><path d="M412 690L372 470 560 396 520 180 620-20" stroke="#1a73e8" stroke-width="13" stroke-linejoin="round"/>
+<circle cx="412" cy="600" r="26" fill="#fff"/><path d="M412 580l14 36-14-8-14 8z" fill="#1a73e8"/></svg></div>`;
+const rail=(hd)=>{const y=hd?[412,480,548]:[232,300,368];return `<div class="rail"><div class="t">9:41</div><div class="ic" style="top:${y[0]}px;background:#fff">${s('next',26,'#1a73e8')}</div><div class="ic" style="top:${y[1]}px;background:#0b0b0d">${s('note',28,'#e8e8e8')}</div><div class="ic" style="top:${y[2]}px;background:#fff">${s('mic',26,'#1a73e8')}</div><div class="abs" style="left:50%;margin-left:-16px;bottom:28px">${s('dash',32,'#eee')}</div></div>`};
+const scene=`<svg width="100%" height="100%" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#1c2a4c"/><stop offset=".55" stop-color="#7a5578"/><stop offset=".78" stop-color="#e0896a"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><circle cx="250" cy="215" r="44" fill="#ffd9a0"/><path d="M0 250h50v-70h55v50h40v-90h50v120h45v-60h60v45h40v-85h60v240H0z" fill="#1d1c2e"/><path d="M150 400L195 285h20L270 400z" fill="#3a3550"/><g stroke="#ffffff30" stroke-width="2">${[...Array(26)].map((_,i)=>`<path d="M${(i*61)%400} ${(i*97)%380}l-6 22"/>`).join('')}</g></svg>`;
+// l1,l2: hai dòng chữ; lyr: null là không có nút
+const card=(x,y,w,h,l1,l2,lyr,hint)=>`<div class="pane card" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="bg">${scene}</div><div class="shade"></div>
+<div class="abs" style="left:18px;top:16px;color:#f0cdbb">${s('note',24)}</div><div class="txt"><div class="l1">${l1}</div><div class="l2">${l2}</div></div>
+<div class="bar" style="left:16px;right:16px;bottom:95px"><i style="width:38%"></i></div><div class="play" style="left:16px;bottom:16px">${s('pause',32,'#3b2a22')}</div>
+<div class="b" style="left:${lyr===null?214:168}px;bottom:28px">${s('prev',34)}</div><div class="b" style="left:${lyr===null?340:248}px;bottom:28px">${s('next',34)}</div>
+${lyr===null?'':`<div class="b ${lyr?'':'off'}" style="right:104px;bottom:28px">${s('lyr',36)}</div><div class="b" style="right:28px;bottom:28px">${s('heart',34)}</div>`}
+${hint?`<div class="hint" style="right:82px;bottom:6px"></div>`:''}</div>`;
+const L=['Mưa rơi trên phố chiều nay','Anh chạy xe qua con đường ngày xưa','Đèn vàng lên em có nhớ không','Mình từng ngồi đây nghe tiếng mưa','Radio ngân khúc hát hai đứa','Gió mang tên em về cuối phố','Xe dừng lại trước ngôi nhà cũ'];
+const V={
+'1-button':()=>`<div style="position:relative;width:1320px;height:760px;background:#ececef"><div class="abs cap" style="left:36px;top:22px">Trước khi bấm: tên bài, ca sĩ</div><div class="abs cap" style="left:688px;top:22px">Bấm nút Lyrics: hai dòng lời đang hát</div>${card(36,70,596,660,'Phố Mưa','Mun Demo',false,true)}${card(688,70,596,660,L[0],L[1],true)}</div>`,
+'2-split-wide':()=>`<div class="car hd">${rail(1)}${map(92,12,1192,1056)}${card(1296,12,612,1056,L[0],L[1],true)}</div>`,
+'3-split-narrow':()=>`<div class="car">${rail()}${map(80,10,770,700)}${card(860,10,410,700,L[0],'Anh chạy xe qua con đường ngày xưa',null)}</div>`,
+'4-full-player':()=>`<div class="car">${rail()}<div class="pane" style="left:80px;top:10px;width:770px;height:700px;background:#3c3840"><div class="abs" style="left:24px;top:38px">${s('back',32)}</div>
+<div class="abs" style="right:24px;top:22px;width:176px;height:64px;border:2px solid #999;border-radius:32px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:25px">${s('queue',30)}Queue</div>
+<div class="abs" style="left:265px;top:134px;width:240px;height:240px;border-radius:16px;overflow:hidden">${scene}</div>
+<div class="abs" style="left:20px;right:20px;top:396px;text-align:center;font-size:33px;line-height:44px">${L[1]}</div><div class="abs" style="left:20px;right:20px;top:444px;text-align:center;font-size:25px;color:#cfcbd0">${L[2]}</div>
+<div class="bar" style="left:35px;width:570px;top:563px"><i style="width:40%"></i></div><div class="abs" style="right:35px;top:549px;font-size:24px;color:#ddd">1:34 / 3:50</div>
+<div class="play" style="left:32px;top:604px">${s('pause',32,'#3b2a22')}</div><div class="b" style="left:184px;top:616px">${s('prev',34)}</div><div class="b" style="left:264px;top:616px">${s('next',34)}</div>
+<div class="b" style="left:526px;top:616px">${s('lyr',36)}</div><div class="b" style="left:606px;top:616px">${s('heart',34)}</div><div class="b" style="left:686px;top:616px">${s('more',32)}</div></div>${map(860,10,410,700)}</div>`,
+'5-full-lyrics-tab':()=>`<div class="car">${rail()}<div class="pane" style="left:80px;top:10px;width:770px;height:700px;background:#25262a"><div class="ic" style="left:51px;top:26px;background:#0b0b0d">${s('note',26,'#eee')}</div>
+<div class="tabs">${[['note','Songs'],['list','Playlists'],['folder','Folders'],['lyr','Lyrics']].map((t,i)=>`<div class="${i==3?'on':''}" style="left:${88+i*166}px"><span>${s(t[0],30)}</span>${t[1]}</div>`).join('')}</div>
+${L.slice(1).map((t,i)=>`<div class="row ${i?'':'now'}" style="top:${122+i*92}px;height:92px;padding-top:28px">${i?`<span style="padding-left:38px">${t}</span>`:`<span style="display:inline-block;width:38px;color:#fff">▶</span>${t}`}</div>`).join('')}
+<div class="abs" style="right:16px;bottom:16px;width:64px;height:64px;border-radius:18px;background:#8ad4c4;display:grid;place-items:center">${s('note',30,'#111')}</div></div>${map(860,10,410,700)}</div>`};
+document.body.innerHTML=(V[location.hash.slice(1)]||(()=>Object.values(V).map(f=>f()+'<br>').join('')))();if(!location.hash)document.body.style.overflow='auto';
+</script></body></html>

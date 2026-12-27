@@ -16,6 +16,7 @@ import android.service.media.MediaBrowserService
 import android.view.KeyEvent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CarSide
 import androidx.media3.session.MediaButtonReceiver
@@ -190,9 +191,15 @@ class CarControlsTest {
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         assertNotNull("in the foreground before anything is loaded", woken.foreground)
         val player = woken.session.player
+        // Đọc ngay lúc hàng chờ được đặt vào: âm thanh giả "phát" hết phần đã nạp trong chớp mắt, nên sau đó vị trí vô nghĩa.
+        var placed: Pair<String?, Long>? = null
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (placed == null && !timeline.isEmpty) placed = player.currentMediaItem?.mediaId to player.currentPosition
+            }
+        })
         waitUntil("playing the old queue") { player.playWhenReady && player.mediaItemCount == 5 }
-        assertEquals("3", player.currentMediaItem?.mediaId)
-        assertEquals(61_000, player.currentPosition)
+        assertEquals("3" to 61_000L, placed)
         settle()
         assertFalse(shadowOf(woken).isStoppedBySelf)
     }

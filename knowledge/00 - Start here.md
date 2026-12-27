@@ -16,6 +16,8 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[1.1 First version design]]: app làm gì, không làm gì, vì sao
    - [[1.2 Implementation plan]]: 11 task và cách kiểm tra từng task
    - [[1.3 Cast and car design]]: phát ra loa Google và chạy trên xe như Spotify
+   - [[1.4 Car lyrics design]]: lời bài hát chạy theo nhạc trên màn hình xe (chưa làm)
+   - [[1.5 Car lyrics plan]]: 7 task cho phần lời bài hát
 2. **Nền tảng**
    - [[2.1 Project setup and build]]: cài công cụ, chạy test, tạo bản cài thử
 3. **Thư viện nhạc**

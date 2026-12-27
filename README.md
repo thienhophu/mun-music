@@ -9,7 +9,9 @@ App Android nghe nhạc offline. Nhạc được gửi từ máy tính vào đi�
 
 ## Cài đặt
 
-Cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại (Tùy chọn cho nhà phát triển), cắm cáp, và bấm cho phép khi điện thoại hỏi "Cho phép gỡ lỗi USB?". Rồi chạy trong thư mục project:
+**Tải bản có sẵn:** mở trang [Releases](https://github.com/thienhophu/mun-music/releases/latest) trên điện thoại, tải file `.apk` và chạm vào nó. Android sẽ hỏi có cho trình duyệt cài app không; cho phép rồi cài. Bản mới cài đè lên bản cũ, playlist và yêu thích được giữ nguyên.
+
+**Tự build:** cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại (Tùy chọn cho nhà phát triển), cắm cáp, và bấm cho phép khi điện thoại hỏi "Cho phép gỡ lỗi USB?". Rồi chạy trong thư mục project:
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
@@ -106,11 +108,12 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 ## Cho người sửa code
 
-Năm script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
+Sáu script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
 
 | Script | Làm gì |
 |---|---|
 | `check.ps1` | test, lint, build; không cần điện thoại |
+| `release.ps1` | tạo bản phát hành theo version; thêm `-Publish` để đưa APK lên GitHub |
 | `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
 | `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
 | `lyric-song.ps1` | phát một bài đã biết là có lyric, để thử lyric trên xe; `-Add` để thêm bài |

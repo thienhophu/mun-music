@@ -37,6 +37,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
 6. **Phát hành**
    - [[6.1 Acceptance results]]: kết quả nghiệm thu, số đo, script thử lại, việc cần thử bằng tay
    - [[6.2 Cast and car test steps]]: từng bước thử loa Google và màn hình xe; còn thiếu xe thật
+   - [[6.3 Releasing a version]]: tăng version, đưa APK lên GitHub, khóa ký
 
 Hướng dẫn cài và dùng app nằm ở [README](../README.md).
 

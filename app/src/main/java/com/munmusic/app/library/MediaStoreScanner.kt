@@ -11,7 +11,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
-private const val UNKNOWN_ARTIST = "Unknown artist"
+internal const val UNKNOWN_ARTIST = "Unknown artist"
 private const val UNKNOWN_ALBUM = "Unknown album"
 
 private val PROJECTION = arrayOf(

@@ -9,6 +9,8 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.library.canReadAudio
+import com.munmusic.app.lyrics.LrcLib
+import com.munmusic.app.lyrics.LyricRepository
 import com.munmusic.app.playback.PlaybackService
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.playback.QueueStore
@@ -36,6 +38,8 @@ class AppContainer(context: Context) {
 
     /** Nằm ngoài bản sao lưu của Android: hàng chờ chỉ có nghĩa trên máy này. */
     val savedQueue = QueueStore(File(appContext.noBackupFilesDir, "queue"), appScope)
+
+    val lyrics = LyricRepository(File(appContext.noBackupFilesDir, "lyrics"), LrcLib()::find)
 
     val trackSink = MediaStoreTrackSink(appContext)
 

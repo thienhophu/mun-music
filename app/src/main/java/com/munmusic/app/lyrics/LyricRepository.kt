@@ -1,0 +1,89 @@
+package com.munmusic.app.lyrics
+
+import android.util.Log
+import com.munmusic.app.library.Track
+import com.munmusic.app.library.UNKNOWN_ARTIST
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+
+/** Sau chừng này thì hỏi lại bài không có lyric: có thể đã có người đóng góp. */
+private const val ASK_AGAIN_MS = 30L * 24 * 60 * 60 * 1_000
+
+sealed interface LyricResult {
+    data class Found(val lyrics: Lyrics) : LyricResult
+
+    /** Không có lyric chạy theo nhạc cho bài này. */
+    data object None : LyricResult
+
+    /** Không hỏi được, ví dụ mất mạng; hỏi lại sau thì có thể được. */
+    data object Failed : LyricResult
+}
+
+/** Lyric của từng bài: bản đã lưu trong [dir] trước, chưa có thì hỏi [find] rồi lưu lại. */
+class LyricRepository(
+    private val dir: File,
+    private val find: (title: String, artist: String, durationMs: Long) -> String?,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val oneAtATime = Mutex()
+
+    suspend fun load(track: Track): LyricResult {
+        // Thiếu ca sĩ hay độ dài thì không biết bản nào đúng, nên cũng không gửi gì đi.
+        if (track.artist == UNKNOWN_ARTIST || track.artist.isBlank() || track.durationMs <= 0) return LyricResult.None
+        return oneAtATime.withLock { withContext(Dispatchers.IO) { saved(track) ?: ask(track) } }
+    }
+
+    private fun saved(track: Track): LyricResult? {
+        val file = fileOf(track)
+        return try {
+            when {
+                !file.exists() -> null
+                file.length() > 0 -> parseLrc(file.readText())?.let(LyricResult::Found)
+                now() - file.lastModified() < ASK_AGAIN_MS -> LyricResult.None
+                else -> null
+            }
+        } catch (e: IOException) {
+            Log.w("LyricRepository", "Could not read saved lyrics", e)
+            null
+        }
+    }
+
+    private fun ask(track: Track): LyricResult {
+        val lrc = try {
+            find(track.title, track.artist, track.durationMs)
+        } catch (e: IOException) {
+            // Chỉ ghi loại lỗi: nội dung lỗi có thể chứa địa chỉ, và trong đó có tên bài.
+            Log.i("LyricRepository", "Lyrics: failed, ${e.javaClass.simpleName}")
+            return LyricResult.Failed
+        }
+        Log.i("LyricRepository", if (lrc == null) "Lyrics: none" else "Lyrics: found")
+        try {
+            save(track, lrc)
+        } catch (e: IOException) {
+            Log.w("LyricRepository", "Could not save lyrics", e)
+        }
+        return lrc?.let(::parseLrc)?.let(LyricResult::Found) ?: LyricResult.None
+    }
+
+    /** [lrc] null thì nhớ là bài không có lyric, bằng một file rỗng. */
+    internal fun save(track: Track, lrc: String?) {
+        val file = fileOf(track)
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("No folder for lyrics")
+        val part = File(dir, "${file.name}.part")
+        part.writeText(lrc.orEmpty())
+        part.setLastModified(now())
+        if (!part.renameTo(file)) throw IOException("Could not keep lyrics")
+    }
+
+    /** Sửa thẻ nhạc thì thành file khác, nên bài được hỏi lại. */
+    private fun fileOf(track: Track): File {
+        val key = "${track.title}\n${track.artist}\n${track.durationMs / 1_000}"
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(dir, "$hash.lrc")
+    }
+}

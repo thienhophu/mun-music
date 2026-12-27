@@ -250,20 +250,34 @@ class QueueKeeperTest {
         assertNull(load())
     }
 
-    /** Như trên, nhưng bản cũ đã đọc xong và chỉ còn chờ luồng chính. */
-    @Test fun aQueueFilledAndClearedJustBeforeTheRestoreStaysEmpty() = with(Service()) {
-        saveQueue()
-        keeper.restoreIfEmpty()
-        repeat(2) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(200)
+    /** Như trên, ở mọi bước của việc nạp, tới cả lúc bản cũ đã đọc xong và chỉ còn chờ luồng chính. */
+    @Test fun aQueueFilledAndClearedJustBeforeTheRestoreStaysEmpty() {
+        val main = shadowOf(Looper.getMainLooper())
+        for (steps in 0..30) {
+            val service = Service()
+            with(service) {
+                saveQueue()
+                settle()
+                keeper.restoreIfEmpty()
+                repeat(steps) {
+                    // Việc ở luồng khác xong thì luồng chính mới có việc tiếp.
+                    val end = System.currentTimeMillis() + 300
+                    while (main.isIdle && System.currentTimeMillis() < end) Thread.sleep(2)
+                    if (!main.isIdle) main.runOneTask()
+                }
+                if (player.mediaItemCount > 0) {
+                    assertTrue("the restore takes several steps, was $steps", steps > 1)
+                    return
+                }
+                player.setMediaItems(items(7L..7L))
+                player.clearMediaItems()
+                settle()
+                assertEquals("cleared after $steps steps", 0, player.mediaItemCount)
+                assertNull(load())
+            }
+            service.stop()
         }
-        assertEquals(0, player.mediaItemCount)
-        player.setMediaItems(items(7L..7L))
-        player.clearMediaItems()
-        settle()
-        assertEquals(0, player.mediaItemCount)
-        assertNull(load())
+        throw AssertionError("the queue was never restored")
     }
 
     /** Xe đã đi rồi thì lần nạp sau, do app hỏi, không được mở file hay hiện thông báo. */

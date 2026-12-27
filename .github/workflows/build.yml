@@ -59,8 +59,12 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0' > /dev/null
           test -d "$ANDROID_HOME/platforms/android-37.0" && test -d "$ANDROID_HOME/build-tools/36.0.0"
 
-      - name: Test, lint, build
-        run: ./gradlew --continue --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      # Tách riêng: nhiều test đi theo thời gian thật, không nên chia CPU với lint và R8.
+      - name: Test
+        run: ./gradlew --console=plain :app:testDebugUnitTest
+
+      - name: Lint, build
+        run: ./gradlew --console=plain :app:lintDebug :app:assembleRelease
 
       - name: Keep the reports of a failed run
         if: failure()

@@ -1,5 +1,6 @@
 package com.munmusic.app.playback
 
+import android.net.Uri
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -40,6 +41,19 @@ class LyricPlayerTest {
         player.clear()
         assertEquals("Song 1" to "Artist", seen())
         assertEquals(listOf("line" to "next", "Song 1" to "Artist"), reported)
+    }
+
+    @Test fun aLyricCoverKeepsTheRealTitle() {
+        val cover = Uri.parse("content://cover")
+        player.show("1", "line", "next")
+        player.showCover("1", cover)
+        assertEquals("Song 1" to "Artist", seen())
+        assertEquals(cover, player.mediaMetadata.artworkUri)
+        assertEquals(artUri(track(1)), player.currentMediaItem!!.mediaMetadata.artworkUri)
+        assertEquals(listOf("line" to "next", "Song 1" to "Artist"), reported)
+        player.seekToNextMediaItem()
+        waitUntil("song 2") { reported.last() == "Song 2" to "Artist" }
+        assertEquals(artUri(track(2)), player.mediaMetadata.artworkUri)
     }
 
     @Test fun aLineNeverShowsOnAnotherSong() {

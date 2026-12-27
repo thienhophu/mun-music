@@ -1,9 +1,11 @@
 package com.munmusic.app.playback
 
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.munmusic.app.library.Track
+import com.munmusic.app.lyrics.LyricMoment
 import com.munmusic.app.lyrics.LyricResult
 import com.munmusic.app.lyrics.Lyrics
 import com.munmusic.app.lyrics.twoLines
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,8 +49,9 @@ sealed interface LyricScreen {
 }
 
 /**
- * Lyric của bài đang phát, cho màn hình xe. Khi [isOn] thì câu đang hát thay tên bài qua [player]; [screen] là nội dung của
- * tab Lyrics, và có người nghe nó nghĩa là tab đang mở.
+ * Lyric của bài đang phát, cho màn hình xe. Khi [isOn] thì lyric hiện qua [player]: app đang mở to thì câu đang hát thay tên
+ * bài, còn ở thẻ nhỏ cạnh bản đồ thì nằm trong ảnh bìa do [drawCover] vẽ. [screen] là nội dung của tab Lyrics, và có người
+ * nghe nó nghĩa là tab đang mở.
  *
  * Chỉ gọi [load] khi đang nối xe và một trong hai chỗ đó cần: mỗi bài mới là một lần gửi tên bài ra mạng. Chỉ thức dậy
  * đúng lúc phải đổi câu; tạm dừng thì không chạy gì. Tạo và gọi trên luồng chính.
@@ -59,6 +63,7 @@ internal class CarLyrics(
     inCar: Flow<Boolean>,
     wasOn: Boolean,
     private val saveOn: (Boolean) -> Unit,
+    private val drawCover: suspend (Track, LyricMoment) -> Uri,
     scope: CoroutineScope,
 ) : Player.Listener {
     /** false cho tới khi biết chắc. */
@@ -71,11 +76,24 @@ internal class CarLyrics(
     private val _screen = MutableStateFlow(waitingFor(song.value))
     val screen: StateFlow<LyricScreen> = _screen.asStateFlow()
 
+    /**
+     * Danh sách xe đang mở. Android Auto không báo app đang to hay nhỏ, nhưng mở to thì nó theo dõi các tab, thu nhỏ thì
+     * thôi; vậy không còn danh sách nào nghĩa là chỉ còn thẻ nhỏ.
+     */
+    private val openLists = MutableStateFlow(emptySet<String>())
+
     /** Đổi khi phải tính lại ngay câu đang hát, ví dụ khi tua. */
     private val changes = MutableStateFlow(0)
 
     init {
         player.addListener(this)
+        scope.launch(Dispatchers.Main) {
+            // Rút dây thì xe không kịp báo đóng danh sách nào.
+            this@CarLyrics.inCar.collect { if (!it) openLists.value = emptySet() }
+        }
+        scope.launch(Dispatchers.Main) {
+            openLists.map { it.isEmpty() }.distinctUntilChanged().collect { changes.update { it + 1 } }
+        }
         val needed = combine(this.inCar, _isOn, _screen.subscriptionCount) { car, on, readers -> car && (on || readers > 0) }
         scope.launch(Dispatchers.Main) {
             combine(needed.distinctUntilChanged(), song, ::Pair).collectLatest { (isNeeded, item) ->
@@ -91,6 +109,11 @@ internal class CarLyrics(
         saveOn(_isOn.value)
         changes.update { it + 1 }
     }
+
+    /** Xe vừa mở một danh sách. */
+    fun listOpened(id: String) = openLists.update { it + id }
+
+    fun listClosed(id: String) = openLists.update { it - id }
 
     override fun onEvents(player: Player, events: Player.Events) {
         if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) song.value = player.currentMediaItem
@@ -109,21 +132,26 @@ internal class CarLyrics(
             result = load(track)
         }
         when (result) {
-            is LyricResult.Found -> show(item.mediaId, result.lyrics)
+            is LyricResult.Found -> show(item.mediaId, track, result.lyrics)
             LyricResult.None -> _screen.value = LyricScreen.None
             LyricResult.Failed -> _screen.value = LyricScreen.Failed
         }
     }
 
     /** Chạy tới khi bị hủy. */
-    private suspend fun show(mediaId: String, lyrics: Lyrics) {
+    private suspend fun show(mediaId: String, track: Track, lyrics: Lyrics) {
         val lastRow = lyrics.lines.last { it.text.isNotEmpty() }.text
         while (true) {
             val change = changes.value
             val position = player.currentPosition + LEAD_MS
             val moment = lyrics.at(position)
-            val lines = moment.twoLines()?.takeIf { _isOn.value }
-            if (lines == null) player.clear() else player.show(mediaId, lines.first, lines.second)
+            if (_isOn.value && openLists.value.isEmpty()) {
+                val isOver = moment.current == null && moment.upcoming.isEmpty()
+                if (isOver) player.clear() else player.showCover(mediaId, drawCover(track, moment))
+            } else {
+                val lines = moment.twoLines()?.takeIf { _isOn.value }
+                if (lines == null) player.clear() else player.show(mediaId, lines.first, lines.second)
+            }
             _screen.value = LyricScreen.Lines(
                 (listOfNotNull(moment.current) + moment.upcoming).ifEmpty { listOf(lastRow) }.take(MAX_ROWS),
                 singing = moment.current != null,

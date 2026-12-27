@@ -7,9 +7,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.munmusic.app.library.Track
+import com.munmusic.app.lyrics.LyricMoment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,8 +35,12 @@ class ArtProviderTest {
     private val song = track(5).copy(fileVersion = "17-900")
     private val uri = artUri(song)
 
+    private var caller = "com.android.systemui"
+    private val lyricCovers = LyricCovers { null }
+    private val lyricUri = runBlocking { lyricCovers.draw(song, LyricMoment("A", null, listOf("B"), null)) }
+
     private fun provider(waitMs: Long = 5_000, cover: suspend (Track) -> Bitmap?) =
-        ArtProvider({ id -> song.takeIf { it.id == id } }, cover, waitMs)
+        ArtProvider({ id -> song.takeIf { it.id == id } }, cover, lyricCovers::find, { caller }, waitMs)
             .apply { attachInfo(app, ProviderInfo().apply { authority = ART_AUTHORITY; exported = true }) }
 
     private val provider = provider { Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888) }
@@ -41,6 +48,8 @@ class ArtProviderTest {
     private fun refused(provider: ArtProvider, uri: Uri, mode: String = "r") {
         assertThrows("$uri $mode", FileNotFoundException::class.java) { provider.openFile(uri, mode) }
     }
+
+    private fun ArtProvider.read(uri: Uri) = ParcelFileDescriptor.AutoCloseInputStream(openFile(uri, "r")).use { it.readBytes() }
 
     private fun leftovers() = app.cacheDir.walk().filter(File::isFile).toList()
 
@@ -55,10 +64,22 @@ class ArtProviderTest {
         if (File.separatorChar == '/') assertEquals("nothing stays on disk", emptyList<File>(), leftovers())
     }
 
+    @Test fun onlyTheCarGetsTheLyrics() {
+        val real = provider.read(uri)
+        assertArrayEquals("the phone keeps the cover", real, provider.read(lyricUri))
+        caller = "com.google.android.projection.gearhead"
+        assertArrayEquals(lyricCovers.find(lyricUri), provider.read(lyricUri))
+        assertArrayEquals("other covers", real, provider.read(uri))
+        repeat(3) { runBlocking { lyricCovers.draw(song, LyricMoment("line $it", null, emptyList(), null)) } }
+        assertArrayEquals("a picture that is gone", real, provider.read(lyricUri))
+        assertEquals("image/jpeg", provider.getType(lyricUri))
+    }
+
     @Test fun onlySongsOfTheLibraryAreServed() {
         for (path in listOf(
             "", "/", "/track", "/track/", "/track/x", "/track/99", "/track/-1", "/track/5/1/2", "/5", "/other/5",
             "/track/5/../../../etc/hosts", "/track/..%2F5", "/track/99999999999999999999", "/track/5?x=1", "/track/5#x",
+            "/lyrics", "/lyrics/a", "/lyrics/a/track", "/lyrics/a/track/99", "/lyrics/a/lyrics/a/track/5", "/lyrics/a/track/5/1/2",
         )) refused(provider, Uri.parse("content://$ART_AUTHORITY$path"))
         assertNull(provider.getType(Uri.parse("content://$ART_AUTHORITY/track/x")))
     }

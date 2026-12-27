@@ -1,5 +1,6 @@
 package com.munmusic.app.playback
 
+import android.net.Uri
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -7,12 +8,12 @@ import androidx.media3.common.util.UnstableApi
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Trình phát báo ra hai dòng chữ khác với tên bài và ca sĩ, để xe hiện lyric ở đó. Chỉ metadata báo ra là khác: hàng chờ,
+ * Trình phát báo ra hai dòng chữ khác với tên bài và ca sĩ, hoặc ảnh bìa khác, để xe hiện lyric ở đó. Chỉ metadata báo ra là khác: hàng chờ,
  * và mọi nơi đọc bài từ hàng chờ, vẫn thấy tên thật.
  */
 @UnstableApi
 class LyricPlayer(private val player: Player) : ForwardingPlayer(player) {
-    private class Shown(val mediaId: String, val title: String, val artist: String)
+    private class Shown(val mediaId: String, val change: MediaMetadata.Builder.() -> Unit)
 
     private var shown: Shown? = null
 
@@ -34,7 +35,13 @@ class LyricPlayer(private val player: Player) : ForwardingPlayer(player) {
 
     /** Chỉ có tác dụng khi bài đang phát là [mediaId]: lyric tới muộn không hiện trên bài khác. */
     fun show(mediaId: String, title: String, artist: String) {
-        shown = Shown(mediaId, title, artist)
+        shown = Shown(mediaId) { setTitle(title).setArtist(artist) }
+        report()
+    }
+
+    /** Như [show], nhưng giữ tên thật và chỉ đổi ảnh bìa. */
+    fun showCover(mediaId: String, cover: Uri) {
+        shown = Shown(mediaId) { setArtworkUri(cover) }
         report()
     }
 
@@ -53,7 +60,7 @@ class LyricPlayer(private val player: Player) : ForwardingPlayer(player) {
     override fun getMediaMetadata(): MediaMetadata {
         val real = super.getMediaMetadata()
         val lines = shown?.takeIf { it.mediaId == currentMediaItem?.mediaId } ?: return real
-        return real.buildUpon().setTitle(lines.title).setArtist(lines.artist).build()
+        return real.buildUpon().apply(lines.change).build()
     }
 
     override fun addListener(listener: Player.Listener) {

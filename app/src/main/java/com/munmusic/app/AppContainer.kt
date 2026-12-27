@@ -11,11 +11,14 @@ import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.library.canReadAudio
 import com.munmusic.app.lyrics.LrcLib
 import com.munmusic.app.lyrics.LyricRepository
+import com.munmusic.app.playback.LYRIC_COVER_PX
+import com.munmusic.app.playback.LyricCovers
 import com.munmusic.app.playback.PlaybackService
 import com.munmusic.app.playback.PlayerConnection
 import com.munmusic.app.playback.QueueStore
 import com.munmusic.app.transfer.MediaStoreTrackSink
 import com.munmusic.app.transfer.UploadIds
+import com.munmusic.app.ui.CoverLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -40,6 +43,11 @@ class AppContainer(context: Context) {
     val savedQueue = QueueStore(File(appContext.noBackupFilesDir, "queue"), appScope)
 
     val lyrics = LyricRepository(File(appContext.noBackupFilesDir, "lyrics"), LrcLib()::find)
+
+    internal val lyricCovers = run {
+        val covers = CoverLoader(appContext.contentResolver)
+        LyricCovers { covers.load(it.uri, LYRIC_COVER_PX, it.fileVersion) }
+    }
 
     val trackSink = MediaStoreTrackSink(appContext)
 

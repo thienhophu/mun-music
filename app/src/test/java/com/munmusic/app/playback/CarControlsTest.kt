@@ -517,11 +517,43 @@ class CarControlsTest {
         return Triple(phone, service, car)
     }
 
+    /** Xe mở danh sách [id]; trả về việc đóng nó. Chỉ MediaBrowserCompat mới cho Media3 biết một danh sách đang được mở. */
+    private fun open(service: PlaybackService, id: String, onRows: (List<String>) -> Unit = {}): () -> Unit {
+        val browser = MediaBrowserCompat(caller(service, AUTO), name, MediaBrowserCompat.ConnectionCallback(), null)
+        browser.connect()
+        waitUntil("connected") { browser.isConnected }
+        val rows = object : MediaBrowserCompat.SubscriptionCallback() {
+            override fun onChildrenLoaded(parentId: String?, children: List<MediaBrowserCompat.MediaItem>?, options: Bundle?) =
+                onRows(children.orEmpty().map { it.description.title.toString() })
+        }
+        browser.subscribe(id, Bundle.EMPTY, rows)
+        return {
+            browser.unsubscribe(id, rows)
+            browser.disconnect()
+        }
+    }
+
+    private val CarSide.showsLyricCover get() = "/lyrics/" in metadata?.getString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI).orEmpty()
+
     private val CarSide.lines
         get() = metadata?.run { getString(MediaMetadataCompat.METADATA_KEY_TITLE) to getString(MediaMetadataCompat.METADATA_KEY_ARTIST) }
 
+    @Test fun theSmallCardGetsLyricsInTheCoverAndTheOpenAppInTheTitle() {
+        val (_, service, car) = inCarWithLyrics()
+        open(service, "root")
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the small card") { car.showsLyricCover }
+        assertEquals("Song 1", car.lines?.first)
+        val close = open(service, "songs")
+        waitUntil("the open app") { car.lines == "A" to "B" && !car.showsLyricCover }
+        close()
+        waitUntil("the small card again") { car.showsLyricCover && car.lines?.first == "Song 1" }
+    }
+
     @Test fun theLyricsButtonSwapsTheTitleInTheCar() {
-        val (_, _, car) = inCarWithLyrics()
+        val (_, service, car) = inCarWithLyrics()
+        open(service, "songs")
         waitUntil("the button") { car.buttons == listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off") }
         assertEquals("Song 1", car.lines?.first)
         car.press("Lyrics off")
@@ -534,26 +566,16 @@ class CarControlsTest {
     @Test fun openingTheTabLoadsLyricsWithTheButtonOff() {
         val (_, service, car) = inCarWithLyrics()
         waitUntil("the button") { car.buttons.first() == "Lyrics off" }
-        // Chỉ MediaBrowserCompat mới cho Media3 biết một danh sách đang được mở.
-        val browser = MediaBrowserCompat(caller(service, AUTO), name, MediaBrowserCompat.ConnectionCallback(), null)
-        browser.connect()
-        waitUntil("connected") { browser.isConnected }
         var rows = emptyList<String>()
-        browser.subscribe(
-            "lyrics", Bundle.EMPTY,
-            object : MediaBrowserCompat.SubscriptionCallback() {
-                override fun onChildrenLoaded(parentId: String?, children: List<MediaBrowserCompat.MediaItem>?, options: Bundle?) {
-                    rows = children.orEmpty().map { it.description.title.toString() }
-                }
-            },
-        )
+        val close = open(service, "lyrics") { rows = it }
         waitUntil("the lines") { rows == listOf("▶\uFE0E A", "\u2003 B") }
         assertEquals("Song 1", car.lines?.first)
-        browser.disconnect()
+        close()
     }
 
     @Test fun unpluggingTheCarRestoresThePhone() {
-        val (phone, _, car) = inCarWithLyrics()
+        val (phone, service, car) = inCarWithLyrics()
+        open(service, "songs")
         waitUntil("the button") { car.buttons.first() == "Lyrics off" }
         car.press("Lyrics off")
         waitUntil("the line") { car.lines == "A" to "B" }
@@ -566,13 +588,13 @@ class CarControlsTest {
         val (_, _, car) = inCarWithLyrics()
         waitUntil("the button") { car.buttons.first() == "Lyrics off" }
         car.press("Lyrics off")
-        waitUntil("the line") { car.lines == "A" to "B" }
+        waitUntil("the line") { car.showsLyricCover }
         service!!.destroy()
         val again = start()
         val carAgain = again.car()
         browse(again, AUTO)
         waitUntil("the saved queue") { again.session.player.mediaItemCount == 5 }
         assertEquals("Song 1", again.session.player.currentMediaItem!!.mediaMetadata.title)
-        waitUntil("still on") { carAgain.buttons.firstOrNull() == "Lyrics on" && carAgain.lines == "A" to "B" }
+        waitUntil("still on") { carAgain.buttons.firstOrNull() == "Lyrics on" && carAgain.showsLyricCover }
     }
 }

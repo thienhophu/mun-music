@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val ROOT = "root"
+internal const val ROOT = "root"
 private const val SONGS = "songs"
 private const val PLAYLISTS = "playlists"
 private const val FAVORITES = "favorites"

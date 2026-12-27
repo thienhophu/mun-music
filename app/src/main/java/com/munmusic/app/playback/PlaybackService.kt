@@ -25,10 +25,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -180,6 +182,7 @@ class PlaybackService : MediaLibraryService() {
             player, container.lyrics::load, carConnected(this),
             wasOn = settings.getBoolean(LYRICS_ON, false),
             saveOn = { settings.edit { putBoolean(LYRICS_ON, it) } },
+            container.lyricCovers::draw,
             scope,
         )
         this.lyrics = lyrics
@@ -191,7 +194,7 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_note) },
         )
-        val sessionCallback = SessionCallback(scope, car, keeper, container.collection, lyrics::toggle)
+        val sessionCallback = SessionCallback(scope, car, keeper, container.collection, lyrics)
         callback = sessionCallback
         buttons = controlButtons(this, player, favorites)
         session = MediaLibrarySession.Builder(this, player, sessionCallback)
@@ -201,6 +204,7 @@ class PlaybackService : MediaLibraryService() {
                 ),
             )
             .setMediaButtonPreferences(buttons)
+            .setBitmapLoader(RealCoverLoader(CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).build())))
             .build()
         player.addListener(
             object : Player.Listener {
@@ -432,7 +436,7 @@ internal class SessionCallback(
     private val car: CarLibrary,
     private val queue: QueueKeeper,
     private val collection: CollectionRepository,
-    private val toggleLyrics: () -> Unit = {},
+    private val lyrics: CarLyrics? = null,
     private val sendError: (MediaSession, ControllerInfo, SessionError) -> Unit = MediaSession::sendError,
 ) : MediaLibrarySession.Callback {
 
@@ -492,7 +496,7 @@ internal class SessionCallback(
         when (customCommand.customAction) {
             SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
             REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
-            LYRICS -> toggleLyrics()
+            LYRICS -> lyrics?.toggle()
             FAVORITE -> return toggleFavorite(session, controller)
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
@@ -588,8 +592,18 @@ internal class SessionCallback(
         parentId: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> {
+        if (parentId != ROOT && isAndroidAuto(session, browser)) lyrics?.listOpened(parentId)
         watch(session, parentId)
         return super.onSubscribe(session, browser, parentId, params)
+    }
+
+    override fun onUnsubscribe(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+    ): ListenableFuture<LibraryResult<Void>> {
+        if (isAndroidAuto(session, browser)) lyrics?.listClosed(parentId)
+        return super.onUnsubscribe(session, browser, parentId)
     }
 
     /**

@@ -54,7 +54,7 @@ App không cài từ Play Store nên phải cho phép một lần:
 4. Mở Mun Music trên điện thoại một lần và cho phép đọc nhạc.
 5. Vẫn không thấy trên xe thì vào "Tùy chỉnh trình chạy" (Customize launcher), đánh dấu Mun Music.
 
-**Lời bài hát trên xe:** mở player lớn trên xe và bấm nút Lyrics. Tên bài và ca sĩ đổi thành câu đang hát, kể cả khi chia màn hình với bản đồ. Tab `Lyrics` hiện thêm vài câu kế tiếp.
+**Lời bài hát trên xe:** mở player lớn trên xe và bấm nút Lyrics. Tên bài và ca sĩ đổi thành câu đang hát. Khi chia màn hình với bản đồ, lyric nằm trong ảnh bìa của thẻ nhạc. Tab `Lyrics` hiện thêm vài câu kế tiếp.
 
 - Khi đang nối xe, và nút Lyrics đang bật hoặc tab Lyrics đang mở, app gửi **tên bài và ca sĩ** của bài đang phát tới [LRCLIB](https://lrclib.net) để tìm lời. Tắt cả hai thì không gửi gì.
 - Lời đã tải được lưu trên máy, lần sau không cần mạng. Không phải bài nào cũng có lời.

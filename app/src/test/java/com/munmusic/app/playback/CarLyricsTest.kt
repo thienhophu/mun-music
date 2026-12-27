@@ -1,5 +1,6 @@
 package com.munmusic.app.playback
 
+import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import com.munmusic.app.library.Track
@@ -28,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 
-/** Bài 1 có lyric [SONG], các bài khác không có. */
+/** Bài 1 có lyric [SONG], các bài khác không có. App đang mở to trên xe, trừ khi test nói khác. */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class CarLyricsTest {
@@ -41,7 +42,7 @@ class CarLyricsTest {
         if (it.id == 1L) LyricResult.Found(parseLrc(SONG)!!) else LyricResult.None
     }
 
-    private fun start(on: Boolean = true, songs: LongRange = 1L..2L): CarLyrics {
+    private fun start(on: Boolean = true, songs: LongRange = 1L..2L, open: Boolean = true): CarLyrics {
         player.setMediaItems(tracks(songs).map { it.toMediaItem() })
         return CarLyrics(
             player,
@@ -49,8 +50,10 @@ class CarLyricsTest {
                 loaded += track.id
                 load(track)
             },
-            inCar, on, { saved += it }, scope,
-        )
+            inCar, on, { saved += it },
+            drawCover = { track, moment -> Uri.parse("cover://${track.id}/${moment.current}/${moment.upcoming.size}") },
+            scope,
+        ).apply { if (open) listOpened("songs") }
     }
 
     /** Như màn hình xe đang mở tab Lyrics. */
@@ -81,6 +84,61 @@ class CarLyricsTest {
         shows("Song 2", "Artist")
         player.seekTo(0, 10_000)
         shows("A", "B")
+    }
+
+    private fun coverIs(expected: String) = waitUntil("$expected; now ${player.mediaMetadata.artworkUri}") {
+        player.mediaMetadata.artworkUri.toString() == expected
+    }
+    private fun realCover(id: Long) = coverIs(artUri(track(id)).toString())
+
+    @Test fun theSmallCardShowsLyricsInTheCover() {
+        start(open = false)
+        player.seekTo(10_000)
+        coverIs("cover://1/A/4")
+        assertEquals("the title stays", "Song 1" to "Artist", seen)
+        player.seekTo(20_000)
+        coverIs("cover://1/null/3")
+        player.seekTo(80_000)
+        realCover(1)
+        player.seekToNextMediaItem()
+        realCover(2)
+    }
+
+    @Test fun openingTheAppMovesTheLyricsOutOfTheCover() {
+        val lyrics = start(open = false)
+        player.seekTo(10_000)
+        coverIs("cover://1/A/4")
+        lyrics.listOpened("songs")
+        lyrics.listOpened("folders")
+        shows("A", "B")
+        realCover(1)
+        lyrics.listClosed("songs")
+        settle()
+        assertEquals("one list is still open", "A" to "B", seen)
+        lyrics.listClosed("folders")
+        coverIs("cover://1/A/4")
+        assertEquals("Song 1" to "Artist", seen)
+        assertEquals("lyrics are not loaded again", 1, loaded.size)
+    }
+
+    @Test fun theButtonAlsoTurnsTheLyricCoverOff() {
+        val lyrics = start(open = false)
+        player.seekTo(10_000)
+        coverIs("cover://1/A/4")
+        lyrics.toggle()
+        realCover(1)
+    }
+
+    /** Rút dây khi app đang mở to: xe không kịp báo đóng danh sách nào. */
+    @Test fun theNextDriveStartsOnTheSmallCard() {
+        start()
+        player.seekTo(10_000)
+        shows("A", "B")
+        inCar.value = false
+        shows("Song 1", "Artist")
+        realCover(1)
+        inCar.value = true
+        coverIs("cover://1/A/4")
     }
 
     @Test fun aLineAppearsSlightlyEarly() {

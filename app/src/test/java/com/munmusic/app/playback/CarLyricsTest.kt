@@ -41,6 +41,7 @@ class CarLyricsTest {
     private val loaded = mutableListOf<Long>()
     private val saved = mutableListOf<Boolean>()
     private val drawnAt = mutableListOf<Triple<Long, String?, Long>>()
+    private val drawn = mutableSetOf<Uri>()
     private var drawMs = 0L
     private var load: suspend (Track) -> LyricResult = {
         if (it.id == 1L) LyricResult.Found(parseLrc(SONG)!!) else LyricResult.None
@@ -57,8 +58,8 @@ class CarLyricsTest {
             inCar, on, { saved += it },
             drawCover = { track, moment ->
                 drawnAt += Triple(track.id, moment.current, player.currentPosition)
-                delay(drawMs)
-                Uri.parse("cover://${track.id}/${moment.current}/${moment.upcoming.size}")
+                // Như LyricCovers: ảnh đã vẽ rồi thì có ngay.
+                Uri.parse("cover://${track.id}/${moment.current}/${moment.upcoming.size}").also { if (drawn.add(it)) delay(drawMs) }
             },
             scope,
         ).apply { if (open) listOpened("songs") }
@@ -123,15 +124,17 @@ class CarLyricsTest {
     }
 
     @Test fun aSlowPictureDoesNotDelayTheNextLine() {
+        load = { LyricResult.Found(parseLrc("[00:10]A\n[00:14]B\n[00:15]C")!!) }
         drawMs = 500
         start(open = false)
         player.seekTo(13_000)
-        coverIs("cover://1/A/4")
+        coverIs("cover://1/A/2")
         player.prepare()
         player.play()
-        coverIs("cover://1/B/3")
-        val start = drawnAt.last { it.second == "B" }.third
-        assertTrue("B is due at 13.7 s, drawn at $start", start in 13_600..13_990)
+        coverIs("cover://1/C/0")
+        // Vẽ B từ 13,7 tới 14,2 giây. Chờ tiếp mà tính từ lúc bắt đầu vẽ thì C trễ tới 15,2.
+        val start = drawnAt.first { it.second == "C" }.third
+        assertTrue("C is due at 14.7 s, drawn at $start", start in 14_600..14_990)
     }
 
     @Test fun theOldLyricsAreNotUsedOnTheNextSong() {

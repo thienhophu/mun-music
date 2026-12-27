@@ -740,6 +740,8 @@ class SpeakerPlayerTest {
         layer.prepare()
         layer.play()
         waitUntil("playing") { layer.isPlaying }
+        // ExoPlayer nạp trước bài kế tiếp và báo hàng chờ đổi khi biết độ dài của nó; việc đó không phải do loa.
+        waitUntil("next song loaded") { !phone.currentTimeline.getWindow(2, androidx.media3.common.Timeline.Window()).isPlaceholder }
         val before = layer.currentPosition
         val changes = mutableListOf<String>()
         layer.addListener(object : Player.Listener {

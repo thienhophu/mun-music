@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -38,6 +39,8 @@ class CarLyricsTest {
     private val inCar = MutableStateFlow(true)
     private val loaded = mutableListOf<Long>()
     private val saved = mutableListOf<Boolean>()
+    private val drawnAt = mutableListOf<Triple<Long, String?, Long>>()
+    private var drawMs = 0L
     private var load: suspend (Track) -> LyricResult = {
         if (it.id == 1L) LyricResult.Found(parseLrc(SONG)!!) else LyricResult.None
     }
@@ -51,7 +54,11 @@ class CarLyricsTest {
                 load(track)
             },
             inCar, on, { saved += it },
-            drawCover = { track, moment -> Uri.parse("cover://${track.id}/${moment.current}/${moment.upcoming.size}") },
+            drawCover = { track, moment ->
+                drawnAt += Triple(track.id, moment.current, player.currentPosition)
+                delay(drawMs)
+                Uri.parse("cover://${track.id}/${moment.current}/${moment.upcoming.size}")
+            },
             scope,
         ).apply { if (open) listOpened("songs") }
     }
@@ -102,6 +109,40 @@ class CarLyricsTest {
         realCover(1)
         player.seekToNextMediaItem()
         realCover(2)
+    }
+
+    /** Xe có thể mở danh sách trước khi app biết chắc là đang nối xe. */
+    @Test fun aListOpenedBeforeTheCarIsKnownStillCounts() {
+        inCar.value = false
+        start()
+        settle()
+        inCar.value = true
+        player.seekTo(10_000)
+        shows("A", "B")
+    }
+
+    @Test fun aSlowPictureDoesNotDelayTheNextLine() {
+        drawMs = 500
+        start(open = false)
+        player.seekTo(13_000)
+        coverIs("cover://1/A/4")
+        player.prepare()
+        player.play()
+        coverIs("cover://1/B/3")
+        val start = drawnAt.last { it.second == "B" }.third
+        assertTrue("B is due at 13.7 s, drawn at $start", start in 13_600..13_990)
+    }
+
+    @Test fun theOldLyricsAreNotUsedOnTheNextSong() {
+        load = { LyricResult.Found(parseLrc(if (it.id == 1L) SONG else "[00:10]X")!!) }
+        start(open = false)
+        player.seekTo(10_000)
+        coverIs("cover://1/A/4")
+        drawnAt.clear()
+        player.seekTo(1, 30_000)
+        waitUntil("asked") { loaded.last() == 2L }
+        settle()
+        assertEquals("nothing drawn for song 1", emptyList<Any>(), drawnAt.filter { it.first == 1L })
     }
 
     @Test fun openingTheAppMovesTheLyricsOutOfTheCover() {

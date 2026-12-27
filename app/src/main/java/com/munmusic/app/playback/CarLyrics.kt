@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -88,8 +89,8 @@ internal class CarLyrics(
     init {
         player.addListener(this)
         scope.launch(Dispatchers.Main) {
-            // Rút dây thì xe không kịp báo đóng danh sách nào.
-            this@CarLyrics.inCar.collect { if (!it) openLists.value = emptySet() }
+            // Rút dây thì xe không kịp báo đóng danh sách nào. Lúc đầu chưa biết có nối xe không thì không phải là rút dây.
+            this@CarLyrics.inCar.dropWhile { !it }.collect { if (!it) openLists.value = emptySet() }
         }
         scope.launch(Dispatchers.Main) {
             openLists.map { it.isEmpty() }.distinctUntilChanged().collect { changes.update { it + 1 } }
@@ -138,11 +139,13 @@ internal class CarLyrics(
         }
     }
 
-    /** Chạy tới khi bị hủy. */
+    /** Chạy tới khi bị hủy hoặc sang bài khác. */
     private suspend fun show(mediaId: String, track: Track, lyrics: Lyrics) {
         val lastRow = lyrics.lines.last { it.text.isNotEmpty() }.text
         while (true) {
             val change = changes.value
+            // Sang bài khác thì vòng này có thể thức dậy trước khi bị hủy.
+            if (player.currentMediaItem?.mediaId != mediaId) return
             val position = player.currentPosition + LEAD_MS
             val moment = lyrics.at(position)
             if (_isOn.value && openLists.value.isEmpty()) {
@@ -160,7 +163,8 @@ internal class CarLyrics(
             if (next == null) {
                 changes.first { it != change }
             } else {
-                val waitMs = ((next - position) / player.playbackParameters.speed).toLong().coerceAtLeast(1)
+                // Đọc lại vị trí: vẽ ảnh bìa ở trên có thể đã mất một lúc.
+                val waitMs = ((next - player.currentPosition - LEAD_MS) / player.playbackParameters.speed).toLong().coerceAtLeast(1)
                 withTimeoutOrNull(waitMs) { changes.first { it != change } }
             }
         }

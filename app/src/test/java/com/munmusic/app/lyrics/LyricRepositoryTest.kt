@@ -4,7 +4,13 @@ import com.munmusic.app.lyrics.LyricResult.Failed
 import com.munmusic.app.lyrics.LyricResult.Found
 import com.munmusic.app.lyrics.LyricResult.None
 import com.munmusic.app.playback.track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -14,27 +20,33 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.days
 
 @RunWith(RobolectricTestRunner::class)
 class LyricRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
     private val dir by lazy { File(folder.root, "lyrics") }
-    private var asked = 0
+    @Volatile private var asked = 0
     private var question: Pair<String, String>? = null
     private var offline = false
+    private val stuck = CountDownLatch(1)
     private var lrc: String? = "[00:01]A"
     private var clock = System.currentTimeMillis()
     private val repo by lazy { newRepo() }
 
-    private fun newRepo(dir: File = this.dir) = LyricRepository(
+    private fun newRepo(dir: File = this.dir, waitMs: Long = 20_000) = LyricRepository(
         dir,
         { title, artist, _ ->
             question = title to artist
             asked++
+            // Có giới hạn, để khi code sai thì test hỏng chứ không treo.
+            if (title == "Stuck") stuck.await(6, TimeUnit.SECONDS)
             if (offline) throw IOException("offline") else lrc
         },
         { clock },
+        waitMs,
     )
 
     @Test fun aSongIsAskedForOnce() = runBlocking {
@@ -55,6 +67,27 @@ class LyricRepositoryTest {
         assertEquals(2, asked)
     }
 
+    /** Sóng yếu trên đường: yêu cầu chặn luồng của nó, không hủy được. */
+    @Test(timeout = 20_000) fun aStuckRequestDoesNotHoldUpOtherSongs() = runBlocking {
+        val hanging = track(1).copy(title = "Stuck")
+        repo.load(track(2))
+        val first = launch(Dispatchers.Default) { repo.load(hanging) }
+        while (asked < 2) delay(5)
+        assertTrue("a saved song", withTimeout(3_000) { repo.load(track(2)) } is Found)
+        assertTrue("a new song", withTimeout(3_000) { repo.load(track(3)) } is Found)
+        withTimeout(3_000) { first.cancelAndJoin() }
+        val again = async(Dispatchers.Default) { repo.load(hanging) }
+        delay(100)
+        stuck.countDown()
+        assertTrue(again.await() is Found)
+        assertEquals("the running request is reused", 3, asked)
+    }
+
+    @Test(timeout = 20_000) fun aRequestThatTakesTooLongFails() = runBlocking {
+        assertEquals(Failed, newRepo(waitMs = 100).load(track(1).copy(title = "Stuck")))
+        stuck.countDown()
+    }
+
     @Test fun aNetworkErrorIsNotRemembered() = runBlocking {
         offline = true
         assertEquals(Failed, repo.load(track(1)))
@@ -63,6 +96,7 @@ class LyricRepositoryTest {
     }
 
     @Test fun songsThatCannotBeMatchedAreNotSent() = runBlocking {
+        assertEquals(None, repo.load(track(3).copy(artist = "Unknown Artist")))
         assertEquals(None, repo.load(track(1).copy(artist = "Unknown artist")))
         assertEquals(None, repo.load(track(2).copy(durationMs = 0)))
         assertEquals(0, asked)

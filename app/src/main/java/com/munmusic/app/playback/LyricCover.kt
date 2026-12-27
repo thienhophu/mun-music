@@ -88,7 +88,7 @@ internal class LyricCovers(private val readCover: suspend (Track) -> Bitmap?) {
         val picture = createBitmap(LYRIC_COVER_PX, LYRIC_COVER_PX)
         val canvas = Canvas(picture)
         canvas.drawColor(Color.BLACK)
-        cover?.let { canvas.drawBitmap(it, null, Rect(0, 0, LYRIC_COVER_PX, LYRIC_COVER_PX), Paint(Paint.FILTER_BITMAP_FLAG)) }
+        cover?.let { canvas.drawBitmap(it, it.middle(), Rect(0, 0, LYRIC_COVER_PX, LYRIC_COVER_PX), Paint(Paint.FILTER_BITMAP_FLAG)) }
         canvas.drawColor(DIM)
         var y = TEXT_TOP
         /** false khi hết chỗ. */
@@ -111,6 +111,14 @@ internal class LyricCovers(private val readCover: suspend (Track) -> Bitmap?) {
         next.all { write(it, NEXT_PX, NEXT_COLOR, maxLines = 3) }
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
+}
+
+/** Phần vuông lớn nhất ở giữa. */
+private fun Bitmap.middle(): Rect {
+    val side = minOf(width, height)
+    val left = (width - side) / 2
+    val top = (height - side) / 2
+    return Rect(left, top, left + side, top + side)
 }
 
 /**

@@ -20,7 +20,8 @@ class TrackItemsTest {
 
     private val library = { id: Long -> if (id in 1L..5L) track(id) else null }
 
-    @Test fun trackSurvivesTheTripThroughAnItem() = assertEquals(track(5), track(5).toMediaItem().sent().toTrack())
+    @Test fun trackSurvivesTheTripThroughAnItem() = 
+        track(5).copy(fileVersion = "17-900").let { assertEquals(it, it.toMediaItem().sent().toTrack()) }
 
     @Test fun libraryTrackWinsOverWhatTheControllerSent() {
         val item = resolveItem(request("https://example.com/a.mp3", id = "5")) { id -> track(id, "Renamed") }!!

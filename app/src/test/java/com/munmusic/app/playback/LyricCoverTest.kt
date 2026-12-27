@@ -75,6 +75,15 @@ class LyricCoverTest {
         assertTrue("dimmed, not gone: $behind", behind in 30..80)
     }
 
+    @Test fun aWideCoverIsCutNotSquashed() {
+        // Trắng ở 200 px hai bên, đen ở phần vuông giữa.
+        cover = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            for (y in 0 until 600) for (x in 200 until 800) setPixel(x, y, Color.BLACK)
+        }
+        assertTrue(picture(draw(moment("A"))).brightest(10..150, 650..790) < 20)
+    }
+
     /** Thông báo và màn hình khóa của điện thoại lấy ảnh qua đây. */
     @Test fun theSessionKeepsTheRealCover() {
         val asked = mutableListOf<Uri>()

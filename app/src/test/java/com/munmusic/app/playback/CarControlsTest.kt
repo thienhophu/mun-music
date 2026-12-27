@@ -111,10 +111,18 @@ class CarControlsTest {
         service = null
     }
 
-    /** Đặt false thì thư viện như đang quét dở. */
+    /** Làm thư viện như đang quét dở, cho tới khi đặt lại thành true. */
     @Suppress("UNCHECKED_CAST")
-    private fun libraryLoaded() = app.container.library.javaClass.getDeclaredField("_loaded")
-        .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
+    private fun holdLibrary(): MutableStateFlow<Boolean> {
+        val loaded = app.container.library.javaClass.getDeclaredField("_loaded")
+            .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
+        // Lúc mở đầu có hai lần quét. Lần còn dở mà xong sau thì đặt lại thành true.
+        do {
+            loaded.value = false
+            Thread.sleep(300)
+        } while (loaded.value)
+        return loaded
+    }
 
     /** Nối vào service bằng MediaBrowser của Android, dưới tên app [by]. */
     private fun caller(service: PlaybackService, by: String): Context {
@@ -257,8 +265,7 @@ class CarControlsTest {
 
     @Test fun aSlowLibraryKeepsTheServiceInTheForeground() {
         leaveASavedQueue()
-        val gate = libraryLoaded()
-        gate.value = false
+        val gate = holdLibrary()
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         settle()
         assertNotNull(woken.foreground)
@@ -298,8 +305,7 @@ class CarControlsTest {
 
     @Test fun aSlowLibraryKeepsTheForegroundUntilPlayback() {
         leaveASavedQueue(Player.REPEAT_MODE_ALL)
-        val gate = libraryLoaded()
-        gate.value = false
+        val gate = holdLibrary()
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         val end = System.currentTimeMillis() + 1_500
         woken.staysInForegroundUntil("time passed") { System.currentTimeMillis() > end }

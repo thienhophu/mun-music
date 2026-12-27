@@ -3,10 +3,13 @@ package com.munmusic.app.lyrics
 import android.util.Log
 import com.munmusic.app.library.Track
 import com.munmusic.app.library.UNKNOWN_ARTIST
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -17,6 +20,9 @@ private const val ASK_AGAIN_MS = 30L * 24 * 60 * 60 * 1_000
 /** Ca sĩ thứ hai trở đi. Không cắt ở dấu gạch chéo dính liền, như AC/DC. */
 private val OTHER_ARTISTS = Regex("""\s*[,;].*|\s+(?:&|/|x|feat\.?|ft\.?)\s.*""", RegexOption.IGNORE_CASE)
 private val FEATURING = Regex("""\s*[(\[](?:feat|ft)\b[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+
+/** Lâu hơn thì coi như không hỏi được. */
+private const val MAX_WAIT_MS = 20_000L
 
 sealed interface LyricResult {
     data class Found(val lyrics: Lyrics) : LyricResult
@@ -33,8 +39,16 @@ class LyricRepository(
     private val dir: File,
     private val find: (title: String, artist: String, durationMs: Long) -> String?,
     private val now: () -> Long = System::currentTimeMillis,
+    private val waitMs: Long = MAX_WAIT_MS,
 ) {
-    private val oneAtATime = Mutex()
+    /**
+     * Yêu cầu mạng chặn luồng và không hủy được, nên chạy ở đây: nơi hỏi bỏ đi lúc nào cũng được, và sóng yếu ở bài này không
+     * giữ chân bài sau.
+     */
+    private val requests = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))
+
+    /** Yêu cầu đang chạy của từng bài, để không gửi cùng một tên hai lần. */
+    private val running = HashMap<File, Deferred<LyricResult>>()
 
     /** Những gì gửi đi. Kho lyric tìm bản có đủ mọi chữ được gửi, nên tên phụ làm hụt kết quả. */
     private class Question(track: Track) {
@@ -44,8 +58,25 @@ class LyricRepository(
 
     suspend fun load(track: Track): LyricResult {
         // Thiếu ca sĩ hay độ dài thì không biết bản nào đúng, nên cũng không gửi gì đi.
-        if (track.artist == UNKNOWN_ARTIST || track.artist.isBlank() || track.durationMs <= 0) return LyricResult.None
-        return oneAtATime.withLock { withContext(Dispatchers.IO) { saved(track) ?: ask(track) } }
+        if (track.artist.equals(UNKNOWN_ARTIST, ignoreCase = true) || track.artist.isBlank() || track.durationMs <= 0) return LyricResult.None
+        withContext(Dispatchers.IO) { saved(track) }?.let { return it }
+        return withTimeoutOrNull(waitMs) { request(track).await() } ?: LyricResult.Failed
+    }
+
+    private fun request(track: Track): Deferred<LyricResult> {
+        val file = fileOf(track)
+        return synchronized(running) {
+            running.getOrPut(file) {
+                requests.async {
+                    try {
+                        // Yêu cầu trước của bài này có thể vừa xong.
+                        saved(track) ?: ask(track)
+                    } finally {
+                        synchronized(running) { running.remove(file) }
+                    }
+                }
+            }
+        }
     }
 
     private fun saved(track: Track): LyricResult? {

@@ -8,6 +8,8 @@ import com.munmusic.app.collection.CollectionDb
 import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
+import com.munmusic.app.lyrics.LyricsNow
+import com.munmusic.app.lyrics.parseLrc
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -45,10 +47,11 @@ class CarLibraryTest {
     private val sonTung = song(4, "Lạc trôi", artist = "Sơn Tùng M-TP")
     private val index = MutableStateFlow(LibraryIndex(listOf(a, b, c, sonTung)))
     private val collection = CollectionRepository(db, index, retryDelaysMs = List(20) { 200L })
+    private val lyrics = MutableStateFlow<LyricsNow>(LyricsNow.NoSong)
     private val car = carLibrary()
 
     private fun carLibrary(waitMs: Long = 5_000, library: suspend () -> LibraryIndex = { index.value }) =
-        CarLibrary(library, collection, context, index, waitMs)
+        CarLibrary(library, collection, context, index, lyrics, waitMs)
 
     private fun song(id: Long, title: String, artist: String = "Artist", folder: String = "Music/") =
         track(id, title).copy(artist = artist, relativePath = folder, fileVersion = "1-$id")
@@ -68,8 +71,8 @@ class CarLibraryTest {
 
     @Test fun rootHasFourTabsThatOpenAndDoNotPlay() = runBlocking {
         val tabs = rows("root")
-        assertEquals(listOf("songs", "playlists", "favorites", "folders"), tabs.map { it.mediaId })
-        assertEquals(listOf("Songs", "Playlists", "Favorites", "Folders"), tabs.titles())
+        assertEquals(listOf("songs", "playlists", "folders", "lyrics"), tabs.map { it.mediaId })
+        assertEquals(listOf("Songs", "Playlists", "Folders", "Lyrics"), tabs.titles())
         assertTrue(tabs.all { it.browsable() && !it.playable() && it.mediaMetadata.artworkUri != null })
     }
 
@@ -120,8 +123,8 @@ class CarLibraryTest {
         val one = playlist("Một", a)
         val none = playlist("Trống")
         val rows = rows("playlists")
-        assertEquals(listOf("playlist/$one", "playlist/$none"), rows.map { it.mediaId })
-        assertEquals(listOf("1 song", "0 songs"), rows.map { it.mediaMetadata.subtitle.toString() })
+        assertEquals("favorites come first", listOf("favorites", "playlist/$one", "playlist/$none"), rows.map { it.mediaId })
+        assertEquals(listOf("0 songs", "1 song", "0 songs"), rows.map { it.mediaMetadata.subtitle.toString() })
         assertEquals("an empty playlist opens", emptyList<MediaItem>(), car.children("playlist/$none"))
     }
 
@@ -148,7 +151,7 @@ class CarLibraryTest {
         for (bad in listOf(
             "", "rác", "/", "//", "playlist", "playlist/", "playlist/999", "playlist/x", "playlist/$id/", "folder",
             "folder/Nope%2F", "folder/%", "folder/%E0%A4%A", "folder/Music/", "track/1", "songs/", "songs/track/1",
-            "search/a", "playlist/99999999999999999999", "root/songs", "x".repeat(300_000),
+            "search/a", "lyrics/", "lyrics/x", "lyrics/1/track/1", "playlist/99999999999999999999", "root/songs", "x".repeat(300_000),
         )) {
             assertNull(bad.take(40), car.children(bad))
             assertNull(bad.take(40), if (bad == "songs/track/1") null else car.queueFor(bad))
@@ -230,7 +233,8 @@ class CarLibraryTest {
 
     @Test fun emptyListsAreEmptyAnswers() = runBlocking {
         index.value = LibraryIndex(emptyList())
-        for (tab in listOf("songs", "playlists", "favorites", "folders")) {
+        assertEquals(listOf("favorites"), rows("playlists").map { it.mediaId })
+        for (tab in listOf("songs", "favorites", "folders")) {
             assertEquals(tab, emptyList<MediaItem>(), car.children(tab))
         }
         assertNull(car.queueForSearch(""))
@@ -285,6 +289,53 @@ class CarLibraryTest {
         }
         assertEquals("nothing to watch", emptyList<Int>(), car.changesOf("rác").toList())
         assertEquals("the tabs never change", emptyList<Int>(), car.changesOf("root").toList())
+    }
+
+    @Test fun changingFavoritesUpdatesTheirCountInPlaylists() = changes("playlists") { next ->
+        collection.toggleFavorite(a)
+        assertEquals(1, next())
+        assertEquals("1 song", rows("playlists").single().mediaMetadata.subtitle)
+    }
+
+    private fun follow(index: Int) {
+        val lines = (0..8).joinToString("\n") { "[00:1$it.00]${if (it == 2) "" else "Line $it"}" }
+        lyrics.value = LyricsNow.Following(parseLrc(lines)!!, index)
+    }
+
+    @Test fun lyricsStartAtTheLineBeingSung() = runBlocking {
+        fun titles(rows: List<MediaItem>) = rows.titles().map { it.replace("\u2003 ", "") }
+        follow(-1)
+        assertEquals(listOf("Line 0", "Line 1", "Line 3", "Line 4", "Line 5", "Line 6"), titles(rows("lyrics")))
+        follow(1)
+        val rows = rows("lyrics")
+        assertEquals(listOf("▶ Line 1", "Line 3", "Line 4", "Line 5", "Line 6", "Line 7"), titles(rows))
+        assertTrue(rows.all { it.browsable() && !it.playable() })
+        assertEquals("touching a line keeps the lyrics open", rows, car.children(rows[2].mediaId))
+        assertEquals(rows[2], car.item(rows[2].mediaId))
+        assertNull(car.queueFor(rows[0].mediaId))
+        follow(2)
+        assertEquals("an instrumental part marks nothing", "Line 3", titles(rows("lyrics")).first())
+        follow(8)
+        assertEquals(listOf("▶ Line 8"), titles(rows("lyrics")))
+    }
+
+    @Test fun missingLyricsAreExplained() = runBlocking {
+        for ((now, text) in listOf(
+            LyricsNow.NoSong to "Play a song", LyricsNow.Loading to "Looking for lyrics",
+            LyricsNow.Missing to "No lyrics", LyricsNow.Failed to "Couldn't get the lyrics",
+        )) {
+            lyrics.value = now
+            assertMessage(text, car.children("lyrics"))
+        }
+    }
+
+    @Test fun eachNewLineIsReportedToTheCar() = changes("lyrics") { next ->
+        follow(0)
+        assertEquals(6, next())
+        follow(0)
+        assertNull("the same rows", next())
+        follow(1)
+        assertEquals(6, next())
     }
 
     @Test fun aMessageGoesAwayWithItsCause() {

@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.cast)
     implementation(libs.palette)
+    // Chỉ dùng CarConnection, để biết điện thoại có đang nối xe không.
+    implementation(libs.car.app)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.coroutines.android)

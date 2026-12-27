@@ -2,11 +2,13 @@ package com.munmusic.app.playback
 
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import com.munmusic.app.lyrics.ShownLyric
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.random.Random
 
@@ -30,6 +32,9 @@ internal fun Timeline.playOrder(shuffle: Boolean): List<Int> = buildList(windowC
  *
  * [exo] giữ hàng chờ và thứ tự trộn; [player] là nơi nhận lệnh, có thể đang phát ra loa từ hàng chờ đó.
  *
+ * [lyric] thay tên bài và ca sĩ ở mọi nơi vẽ theo trình phát: xe, thông báo, màn hình khóa. Giao diện trong app đọc từ bài
+ * trong hàng chờ nên không đổi.
+ *
  * Nút bài sau và bài trước trên xe, tai nghe và thông báo luôn được nhận khi có hàng chờ, xem [seekToNext].
  */
 @UnstableApi
@@ -42,11 +47,22 @@ class QueuePlayer(private val player: Player, private val exo: ExoPlayer, privat
     /** Nơi nghe đăng ký qua lớp này. */
     private val listeners = CopyOnWriteArraySet<Player.Listener>()
 
-    /** ExoPlayer báo danh sách lệnh của riêng nó, thiếu nút bài sau ở bài cuối. Đứng sau cùng để báo lại cho đúng. */
+    internal var lyric: ShownLyric? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            tellMetadata()
+        }
+
+    /** ExoPlayer báo danh sách lệnh và tên bài của riêng nó. Đứng sau cùng để báo lại cho đúng. */
     private val corrector = object : Player.Listener {
         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
             val all = getAvailableCommands()
             if (all != availableCommands) listeners.forEach { it.onAvailableCommandsChanged(all) }
+        }
+
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            if (lyric != null) tellMetadata()
         }
     }
 
@@ -60,6 +76,18 @@ class QueuePlayer(private val player: Player, private val exo: ExoPlayer, privat
     override fun removeListener(listener: Player.Listener) {
         super.removeListener(listener)
         listeners -= listener
+    }
+
+    private fun tellMetadata() {
+        val shown = mediaMetadata
+        listeners.forEach { it.onMediaMetadataChanged(shown) }
+    }
+
+    /** Ở câu cuối không có câu kế tiếp, nên dòng dưới trở lại là tên bài. */
+    override fun getMediaMetadata(): MediaMetadata {
+        val song = super.getMediaMetadata()
+        val lyric = lyric ?: return song
+        return song.buildUpon().setTitle(lyric.line).setArtist(lyric.next ?: song.title).build()
     }
 
     override fun getAvailableCommands(): Player.Commands =

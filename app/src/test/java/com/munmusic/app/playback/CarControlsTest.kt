@@ -4,11 +4,15 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.database.MatrixCursor
 import android.media.AudioManager
 import android.media.browse.MediaBrowser as PlatformBrowser
+import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
@@ -29,6 +33,7 @@ import androidx.media3.session.legacy.PlaybackStateCompat
 import com.munmusic.app.FakeMedia
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.silentWav
+import com.munmusic.app.lyrics.LyricsStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -50,7 +55,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBinder
+import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowSystemClock
+import java.io.File
 import java.time.Duration
 
 private const val AUTO = "com.google.android.projection.gearhead"
@@ -391,7 +398,7 @@ class CarControlsTest {
         settle()
         assertFalse(service.session.player.playWhenReady)
         assertNull("no foreground service without playback", service.foreground)
-        assertEquals(listOf("Songs", "Playlists", "Favorites", "Folders"), browser.children(browser.root).map { it.description.title })
+        assertEquals(listOf("Songs", "Playlists", "Folders", "Lyrics"), browser.children(browser.root).map { it.description.title })
 
         car.play()
         waitUntil("playing") { service.session.player.playWhenReady }
@@ -462,6 +469,48 @@ class CarControlsTest {
         waitUntil("the queue") { car.state?.let { car.can(PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM) } == true }
         car.pickFromQueue(3)
         waitUntil("playing it") { player.currentMediaItemIndex == 3 && player.playWhenReady }
+    }
+
+    /** Chỗ Android Auto cho app khác biết điện thoại có đang nối xe không. */
+    private class CarStatus : ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: Uri) = null
+        override fun query(uri: Uri, columns: Array<out String>?, s: String?, a: Array<out String>?, o: String?) =
+            MatrixCursor(arrayOf("CarConnectionState")).apply { addRow(arrayOf(2)) }
+        override fun insert(uri: Uri, values: ContentValues?) = null
+        override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
+        override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+    }
+
+    @Test fun theLyricsButtonTurnsTheTitleIntoTheLineBeingSung() {
+        ShadowContentResolver.registerProviderInternal("androidx.car.app.connection", CarStatus())
+        val folder = File(app.cacheDir, "lyrics")
+        val store = LyricsStore(folder) { "[00:10.00]Một\n[00:20.00]Hai" }
+        app.container.carLyrics.javaClass.getDeclaredField("store").apply { isAccessible = true }.set(app.container.carLyrics, store)
+        val service = start()
+        val car = service.car()
+        val player = service.session.player
+        fun shown() = car.metadata?.run {
+            getString(MediaMetadataCompat.METADATA_KEY_TITLE) to getString(MediaMetadataCompat.METADATA_KEY_ARTIST)
+        }
+        player.setMediaItems(app.container.library.index.value.tracks.sortedBy { it.id }.map { it.toMediaItem() }, 0, 10_000)
+        waitUntil("the button") { car.buttons == listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off") }
+        waitUntil("the title") { shown()?.first == "Song 1" }
+
+        car.press("Lyrics off")
+        waitUntil("the lyrics") { shown() == "Một" to "Hai" }
+        assertTrue("Lyrics on" in car.buttons)
+        assertEquals("the queue keeps the title", "Song 1", player.currentMediaItem?.toTrack()?.title)
+        player.seekTo(20_000)
+        waitUntil("the last line and the title") { shown() == "Hai" to "Song 1" }
+        player.seekTo(0)
+        waitUntil("the title before the first line") { shown()?.first == "Song 1" }
+        player.seekTo(10_000)
+        waitUntil("the lyrics again") { shown()?.first == "Một" }
+
+        car.press("Lyrics on")
+        waitUntil("the title") { shown()?.first == "Song 1" }
+        assertTrue("Lyrics off" in car.buttons)
     }
 
     @Test fun theFavoriteButtonShowsAndChangesTheCurrentSong() {

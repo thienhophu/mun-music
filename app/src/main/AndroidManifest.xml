@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Nhận nhạc qua WiFi: mở server, theo dõi mạng, giữ WiFi không ngủ. Phát ra loa Google cũng cần các quyền này.
-         Code của app không gọi ra internet. Thư viện Cast thì có thể gửi số liệu sử dụng cho Google sau khi mở bảng chọn thiết
+         Ra internet thì code của app chỉ hỏi lời bài hát ở LRCLIB, khi đang nối xe, xem lyrics/LrcLib.kt. Thư viện Cast thì có thể gửi số liệu sử dụng cho Google sau khi mở bảng chọn thiết
          bị, xem ghi chú 4.4. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

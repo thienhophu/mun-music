@@ -18,8 +18,11 @@ import com.munmusic.app.library.Folder
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.Track
 import com.munmusic.app.library.canReadAudio
+import com.munmusic.app.lyrics.LyricsNow
 import com.munmusic.app.ui.library.folderName
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -34,6 +37,7 @@ private const val SONGS = "songs"
 private const val PLAYLISTS = "playlists"
 private const val FAVORITES = "favorites"
 private const val FOLDERS = "folders"
+private const val LYRICS = "lyrics"
 private const val TRACK = "/track/"
 private const val MESSAGE_PREFIX = "message/"
 private const val CUT_PREFIX = "message/cut/"
@@ -48,6 +52,13 @@ private const val MAX_QUERY = 100
 private const val MAX_BYTES = 220_000
 private const val ROW_BYTES = 600
 
+/** Số câu hát hiện một lúc, vừa một màn hình xe. */
+private const val LYRIC_ROWS = 6
+
+/** Dấu ở câu đang hát, và khoảng trống rộng chừng đó để các câu khác thẳng hàng. */
+private const val SINGING = "▶ "
+private const val NOT_SINGING = "\u2003 "
+
 /** Danh sách đưa vào hàng chờ khi người dùng chọn một bài trên xe. */
 data class CarQueue(val tracks: List<Track>, val startIndex: Int)
 
@@ -57,6 +68,9 @@ data class CarQueue(val tracks: List<Track>, val startIndex: Int)
  * Id của bài gồm id danh sách chứa nó rồi tới bài: `songs/track/345`, `folder/Music%2F/track/345`. Trong playlist có
  * thêm hàng trong database, `playlist/12/track/345/77`, vì một bài có thể nằm trong playlist hai lần.
  *
+ * Tab Lyrics là câu đang hát và vài câu sau, mỗi câu một mục `lyrics/<số thứ tự câu>`. Android Auto không cho mục chỉ để đọc,
+ * nên chạm một câu thì mở ra chính danh sách lời đó.
+ *
  * Không yêu cầu nào chờ quá [waitMs]. Không có gì để hiện vì lỗi, vì thiếu quyền hay vì chưa đọc xong thì danh sách
  * có đúng một mục nói lý do; mục đó mở ra trống.
  */
@@ -65,21 +79,27 @@ class CarLibrary(
     private val collection: CollectionRepository,
     private val context: Context,
     private val libraryChanges: Flow<LibraryIndex>,
+    private val lyrics: StateFlow<LyricsNow> = MutableStateFlow(LyricsNow.NoSong),
     private val waitMs: Long = 10_000,
 ) {
     val root: MediaItem = container(ROOT, context.getString(R.string.app_name), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
+    /** Android Auto thường chỉ cho bốn tab, nên Favorites nằm đầu mục Playlists. */
     private val tabs = listOf(
         tab(SONGS, R.string.tab_songs, R.drawable.ic_note, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
         tab(PLAYLISTS, R.string.tab_playlists, R.drawable.ic_queue, MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
-        tab(FAVORITES, R.string.tab_favorites, R.drawable.ic_heart_filled, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
         tab(FOLDERS, R.string.tab_folders, R.drawable.ic_folder, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+        tab(LYRICS, R.string.tab_lyrics, R.drawable.ic_lyrics, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
     )
 
     private val loading = message("loading", R.string.car_loading)
     private val noAccess = message("access", R.string.car_no_access)
     private val readFailed = message("read", R.string.read_failed)
-    private val messages = listOf(loading, noAccess, readFailed)
+    private val noSong = message("lyrics-no-song", R.string.car_lyrics_no_song)
+    private val lyricsLoading = message("lyrics-loading", R.string.car_lyrics_loading)
+    private val lyricsMissing = message("lyrics-missing", R.string.car_lyrics_missing)
+    private val lyricsFailed = message("lyrics-failed", R.string.car_lyrics_failed)
+    private val messages = listOf(loading, noAccess, readFailed, noSong, lyricsLoading, lyricsMissing, lyricsFailed)
 
     /** Trang [page] của danh sách [parentId], hoặc null nếu không có danh sách đó. Chỉ dựng item của trang được hỏi. */
     suspend fun children(parentId: String, page: Int = 0, pageSize: Int = Int.MAX_VALUE): List<MediaItem>? =
@@ -91,6 +111,7 @@ class CarLibrary(
     private suspend fun list(parentId: String): Rows<*>? = when {
         parentId == ROOT -> Rows(tabs)
         parentId.startsWith(MESSAGE_PREFIX) -> if (message(parentId) != null) Rows(emptyList()) else null
+        isLyrics(parentId) -> Rows(lyricRows(lyrics.value))
         parentId != PLAYLISTS && parentId != FOLDERS && !isSongList(parentId) -> null
         else -> (withTimeoutOrNull(waitMs) { Answer(rowsOf(parentId)) } ?: Answer(Rows(listOf(loading)))).rows
     }
@@ -99,6 +120,7 @@ class CarLibrary(
     suspend fun item(mediaId: String): MediaItem? {
         if (mediaId == ROOT) return root
         (tabs.find { it.mediaId == mediaId } ?: message(mediaId))?.let { return it }
+        if (isLyrics(mediaId)) return lyricRows(lyrics.value).find { it.mediaId == mediaId }
         if (songIdOf(mediaId) != null) {
             return queueFor(mediaId)?.let { it.tracks[it.startIndex].toCarItem(mediaId) }
         }
@@ -106,6 +128,7 @@ class CarLibrary(
             when (val list = songListOf(mediaId)) {
                 is SongList.Playlist -> playlist(list.id)?.toCarItem()
                 is SongList.InFolder -> library().folder(list.path)?.toCarItem()
+                SongList.Favorites -> favoritesItem(collection.favorites.first().size)
                 else -> null
             }
         }
@@ -161,6 +184,10 @@ class CarLibrary(
 
     /** Phát số mục mới mỗi khi nội dung của [parentId] thật sự đổi so với lúc bắt đầu theo dõi. */
     fun changesOf(parentId: String): Flow<Int> = flow {
+        if (isLyrics(parentId)) {
+            emitAll(lyrics.map(::lyricRows).distinctUntilChanged().drop(1).map { it.size })
+            return@flow
+        }
         val content = contentOf(parentId) ?: return@flow
         // Đọc lâu thì xe có thể đang hiện "Still reading": khi có nội dung phải báo cả lần đầu.
         val inTime = withTimeoutOrNull(waitMs / 2) { library() } != null
@@ -171,12 +198,12 @@ class CarLibrary(
     /** Mục giải thích cũng là nội dung: lý do hết thì xe phải tải lại, dù danh sách vẫn trống như trước. */
     private fun contentOf(parentId: String): Flow<Content>? = itemsOf(parentId)?.let { items ->
         combine(items, libraryChanges, collection.readFailures) { list, index, _ ->
-            Content(noticeFor(parentId, index, list.isEmpty())?.mediaId, list)
+            Content(noticeFor(parentId, index, isEmpty = list.size == fixedRows(parentId))?.mediaId, list)
         }
     }
 
     private fun itemsOf(parentId: String): Flow<List<Any>>? = when (parentId) {
-        PLAYLISTS -> collection.playlists
+        PLAYLISTS -> combine(collection.playlists, collection.favorites) { playlists, favorites -> listOf(favorites.size) + playlists }
         FOLDERS -> libraryChanges.map { index -> index.folders.map { it.path to it.tracks.size } }
         else -> when (val list = songListOf(parentId)) {
             SongList.All -> libraryChanges.map { it.tracks }
@@ -190,7 +217,9 @@ class CarLibrary(
     private suspend fun rowsOf(parentId: String): Rows<*>? {
         val index = library()
         val rows = when (parentId) {
-            PLAYLISTS -> Rows(collection.playlists.first()) { _, playlist -> playlist.toCarItem() }
+            PLAYLISTS -> Rows(
+                listOf(favoritesItem(collection.favorites.first().size)) + collection.playlists.first().map { it.toCarItem() },
+            )
             FOLDERS -> Rows(index.folders) { _, folder -> folder.toCarItem() }
             else -> songListOf(parentId)?.let { songsIn(it, index) }?.let { songs ->
                 Rows(songs.tracks) { i, track ->
@@ -199,12 +228,15 @@ class CarLibrary(
                 }
             }
         }
-        return noticeFor(parentId, index, isEmpty = rows == null || rows.isEmpty)?.let { Rows(listOf(it)) } ?: rows
+        return noticeFor(parentId, index, isEmpty = rows == null || rows.size == fixedRows(parentId))?.let { Rows(listOf(it)) } ?: rows
     }
+
+    /** Số hàng luôn có, dù chưa có nội dung nào: Favorites trong Playlists. */
+    private fun fixedRows(parentId: String) = if (parentId == PLAYLISTS) 1 else 0
 
     /** Mục giải thích phải hiện thay cho danh sách, hoặc null. */
     private fun noticeFor(parentId: String, index: LibraryIndex, isEmpty: Boolean): MediaItem? = when {
-        index.tracks.isEmpty() && tabs.any { it.mediaId == parentId } && !context.canReadAudio() -> noAccess
+        index.tracks.isEmpty() && (parentId == FAVORITES || tabs.any { it.mediaId == parentId }) && !context.canReadAudio() -> noAccess
         isEmpty && couldNotRead(parentId) -> readFailed
         else -> null
     }
@@ -252,6 +284,27 @@ class CarLibrary(
         val cut = id.removePrefix(CUT_PREFIX).takeIf { it != id }?.split('/')?.map { it.toIntOrNull() ?: return null }
         return if (cut?.size == 2) cutMessage(cut[0], cut[1]) else messages.find { it.mediaId == id }
     }
+
+    /** Danh sách lời lúc này: vài câu kể từ câu đang hát, hoặc một mục nói vì sao không có. */
+    private fun lyricRows(now: LyricsNow): List<MediaItem> = when (now) {
+        LyricsNow.NoSong -> listOf(noSong)
+        LyricsNow.Loading -> listOf(lyricsLoading)
+        LyricsNow.Failed -> listOf(lyricsFailed)
+        LyricsNow.Missing -> listOf(lyricsMissing)
+        is LyricsNow.Following -> {
+            // Sau câu cuối có thể là đoạn dạo nhạc: vẫn để câu cuối, đừng để màn hình trống.
+            val lines = now.lyrics.sungFrom(now.index, LYRIC_ROWS)
+                .ifEmpty { now.lyrics.sungFrom(0, Int.MAX_VALUE).takeLast(1) }
+            lines.map { (i, line) ->
+                val mark = if (i == now.index) SINGING else NOT_SINGING
+                container("$LYRICS/$i", mark + line.text, MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+            }
+        }
+    }
+
+    private fun favoritesItem(count: Int) = container(
+        FAVORITES, context.getString(R.string.tab_favorites), MediaMetadata.MEDIA_TYPE_PLAYLIST, songCount(count), R.drawable.ic_heart_filled,
+    )
 
     private fun PlaylistInfo.toCarItem() =
         container(SongList.Playlist(id).key, name, MediaMetadata.MEDIA_TYPE_PLAYLIST, songCount(count), R.drawable.ic_queue)
@@ -333,7 +386,7 @@ private data class Content(val notice: String?, val items: List<Any>) {
 private class Answer(val rows: Rows<*>?)
 
 private class Rows<T>(private val source: List<T>, private val toItem: (Int, T) -> MediaItem) {
-    val isEmpty get() = source.isEmpty()
+    val size get() = source.size
 
     fun page(page: Int, size: Int): List<MediaItem>? {
         if (page < 0 || size < 1) return null
@@ -356,6 +409,8 @@ private class Rows<T>(private val source: List<T>, private val toItem: (Int, T) 
         return items
     }
 }
+
+private fun isLyrics(id: String) = id == LYRICS || id.removePrefix("$LYRICS/").let { it != id && it.toIntOrNull() != null }
 
 /** Mỗi ký tự chiếm hai byte trong gói. */
 private fun MediaItem.estimatedBytes(): Int = ROW_BYTES + 2 * with(mediaMetadata) {

@@ -149,8 +149,8 @@ class SessionCallbackTest {
     @Test fun browsingFromRootToASongPlaysItsList() {
         val root = browser.getLibraryRoot(null).result().value!!
         val tabs = children(root.mediaId).value!!
-        assertEquals(listOf("songs", "playlists", "favorites", "folders"), tabs.map { it.mediaId })
-        val folder = children(tabs[3].mediaId).value!!.single()
+        assertEquals(listOf("songs", "playlists", "folders", "lyrics"), tabs.map { it.mediaId })
+        val folder = children(tabs[2].mediaId).value!!.single()
         val songs = children(folder.mediaId).value!!
         assertEquals(30, songs.size)
         pick(songs[6])

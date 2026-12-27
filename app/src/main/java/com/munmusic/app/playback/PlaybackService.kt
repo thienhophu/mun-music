@@ -132,7 +132,6 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val container = (application as MunMusicApp).container
         val library = container.library
-        val car = CarLibrary(library::awaitLoaded, container.collection, this, library.index)
         val exo = ExoPlayer.Builder(this)
             // File AAC và MP3 không có mục lục vẫn tua được, và có tổng thời gian.
             .setMediaSourceFactory(
@@ -184,6 +183,7 @@ class PlaybackService : MediaLibraryService() {
             scope,
         )
         this.lyrics = lyrics
+        val car = CarLibrary(library::awaitLoaded, container.collection, this, library.index, lyrics = lyrics.screen)
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
@@ -632,6 +632,8 @@ internal class SessionCallback(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
         val only = mediaItems.singleOrNull()
+        // Chạm một câu trong tab Lyrics: không đổi gì, và không phải lỗi để báo cho người lái.
+        if (only != null && isLyricLine(only.mediaId)) throw UnsupportedOperationException("A lyric line")
         val query = only?.requestMetadata?.searchQuery
         val picked = when {
             only == null || only.mediaId.toLongOrNull() != null -> null

@@ -6,6 +6,7 @@
     <string name="tab_folders">Folders</string>
     <string name="tab_playlists">Playlists</string>
     <string name="tab_favorites">Favorites</string>
+    <string name="tab_lyrics">Lyrics</string>
 
     <plurals name="track_count">
         <item quantity="one">%d song</item>
@@ -112,6 +113,10 @@
     <!-- Trên màn hình xe. -->
     <string name="car_loading">Still reading your music. Try again in a moment.</string>
     <string name="car_no_access">Allow music access in Mun Music on your phone</string>
+    <string name="car_lyrics_idle">Play a song to see its lyrics</string>
+    <string name="car_lyrics_loading">Looking for lyrics…</string>
+    <string name="car_lyrics_none">No synced lyrics for this song</string>
+    <string name="car_lyrics_failed">Couldn\'t load lyrics. Check your internet connection.</string>
     <string name="car_cut">Showing the first %1$d of %2$d</string>
     <string name="lyrics_on">Lyrics on</string>
     <string name="lyrics_off">Lyrics off</string>

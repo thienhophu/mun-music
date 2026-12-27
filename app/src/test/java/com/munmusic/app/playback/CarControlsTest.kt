@@ -24,6 +24,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
+import androidx.media3.session.legacy.MediaBrowserCompat
 import androidx.media3.session.legacy.MediaMetadataCompat
 import androidx.media3.session.legacy.PlaybackStateCompat
 import com.munmusic.app.FakeMedia
@@ -116,19 +117,22 @@ class CarControlsTest {
         .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
 
     /** Nối vào service bằng MediaBrowser của Android, dưới tên app [by]. */
-    private fun browse(service: PlaybackService, by: String, hints: Bundle? = null): PlatformBrowser? {
+    private fun caller(service: PlaybackService, by: String): Context {
         val binder = service.onBind(Intent(MediaBrowserService.SERVICE_INTERFACE).setComponent(name))
         shadowOf(app).setComponentNameAndServiceForBindService(name, binder)
         val uid = Process.myUid() + 1
         shadowOf(app.packageManager).setPackagesForUid(uid, by)
         ShadowBinder.setCallingUid(uid)
-        val caller = object : ContextWrapper(app) {
+        return object : ContextWrapper(app) {
             override fun getPackageName() = by
             override fun getApplicationContext(): Context = app
         }
+    }
+
+    private fun browse(service: PlaybackService, by: String, hints: Bundle? = null): PlatformBrowser? {
         var failed = false
         val browser = PlatformBrowser(
-            caller, name,
+            caller(service, by), name,
             object : PlatformBrowser.ConnectionCallback() {
                 override fun onConnectionFailed() {
                     failed = true
@@ -391,7 +395,7 @@ class CarControlsTest {
         settle()
         assertFalse(service.session.player.playWhenReady)
         assertNull("no foreground service without playback", service.foreground)
-        assertEquals(listOf("Songs", "Playlists", "Favorites", "Folders"), browser.children(browser.root).map { it.description.title })
+        assertEquals(listOf("Songs", "Playlists", "Folders", "Lyrics"), browser.children(browser.root).map { it.description.title })
 
         car.play()
         waitUntil("playing") { service.session.player.playWhenReady }
@@ -525,6 +529,27 @@ class CarControlsTest {
         waitUntil("the button is on") { car.buttons.first() == "Lyrics on" }
         car.press("Lyrics on")
         waitUntil("the title") { car.lines?.first == "Song 1" }
+    }
+
+    @Test fun openingTheTabLoadsLyricsWithTheButtonOff() {
+        val (_, service, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        // Chỉ MediaBrowserCompat mới cho Media3 biết một danh sách đang được mở.
+        val browser = MediaBrowserCompat(caller(service, AUTO), name, MediaBrowserCompat.ConnectionCallback(), null)
+        browser.connect()
+        waitUntil("connected") { browser.isConnected }
+        var rows = emptyList<String>()
+        browser.subscribe(
+            "lyrics", Bundle.EMPTY,
+            object : MediaBrowserCompat.SubscriptionCallback() {
+                override fun onChildrenLoaded(parentId: String?, children: List<MediaBrowserCompat.MediaItem>?, options: Bundle?) {
+                    rows = children.orEmpty().map { it.description.title.toString() }
+                }
+            },
+        )
+        waitUntil("the lines") { rows == listOf("▶\uFE0E A", "\u2003 B") }
+        assertEquals("Song 1", car.lines?.first)
+        browser.disconnect()
     }
 
     @Test fun unpluggingTheCarRestoresThePhone() {

@@ -45,10 +45,11 @@ class CarLibraryTest {
     private val sonTung = song(4, "Lạc trôi", artist = "Sơn Tùng M-TP")
     private val index = MutableStateFlow(LibraryIndex(listOf(a, b, c, sonTung)))
     private val collection = CollectionRepository(db, index, retryDelaysMs = List(20) { 200L })
+    private val lyrics = MutableStateFlow<LyricScreen>(LyricScreen.Idle)
     private val car = carLibrary()
 
     private fun carLibrary(waitMs: Long = 5_000, library: suspend () -> LibraryIndex = { index.value }) =
-        CarLibrary(library, collection, context, index, waitMs)
+        CarLibrary(library, collection, context, index, waitMs, lyrics)
 
     private fun song(id: Long, title: String, artist: String = "Artist", folder: String = "Music/") =
         track(id, title).copy(artist = artist, relativePath = folder, fileVersion = "1-$id")
@@ -68,8 +69,8 @@ class CarLibraryTest {
 
     @Test fun rootHasFourTabsThatOpenAndDoNotPlay() = runBlocking {
         val tabs = rows("root")
-        assertEquals(listOf("songs", "playlists", "favorites", "folders"), tabs.map { it.mediaId })
-        assertEquals(listOf("Songs", "Playlists", "Favorites", "Folders"), tabs.titles())
+        assertEquals(listOf("songs", "playlists", "folders", "lyrics"), tabs.map { it.mediaId })
+        assertEquals(listOf("Songs", "Playlists", "Folders", "Lyrics"), tabs.titles())
         assertTrue(tabs.all { it.browsable() && !it.playable() && it.mediaMetadata.artworkUri != null })
     }
 
@@ -120,8 +121,9 @@ class CarLibraryTest {
         val one = playlist("Một", a)
         val none = playlist("Trống")
         val rows = rows("playlists")
-        assertEquals(listOf("playlist/$one", "playlist/$none"), rows.map { it.mediaId })
-        assertEquals(listOf("1 song", "0 songs"), rows.map { it.mediaMetadata.subtitle.toString() })
+        assertEquals(listOf("favorites", "playlist/$one", "playlist/$none"), rows.map { it.mediaId })
+        assertEquals("Favorites", rows.titles().first())
+        assertEquals(listOf("0 songs", "1 song", "0 songs"), rows.map { it.mediaMetadata.subtitle.toString() })
         assertEquals("an empty playlist opens", emptyList<MediaItem>(), car.children("playlist/$none"))
     }
 
@@ -231,7 +233,7 @@ class CarLibraryTest {
     @Test fun emptyListsAreEmptyAnswers() = runBlocking {
         index.value = LibraryIndex(emptyList())
         for (tab in listOf("songs", "playlists", "favorites", "folders")) {
-            assertEquals(tab, emptyList<MediaItem>(), car.children(tab))
+            assertEquals(tab, if (tab == "playlists") listOf("Favorites") else emptyList(), rows(tab).titles())
         }
         assertNull(car.queueForSearch(""))
     }
@@ -248,6 +250,56 @@ class CarLibraryTest {
         }
         assertNull(car.queueFor("playlist/$id/track/1"))
         assertEquals(4, rows("songs").size)
+    }
+
+    @Test fun lyricsAreRowsWithAMarkOnTheFirst() = runBlocking {
+        lyrics.value = LyricScreen.Lines(listOf("A", "B"), singing = true)
+        val rows = rows("lyrics")
+        assertEquals(listOf("▶\uFE0E A", "\u2003 B"), rows.titles())
+        assertEquals(listOf("lyrics/line/0", "lyrics/line/1"), rows.map { it.mediaId })
+        assertTrue(rows.all { it.playable() && !it.browsable() })
+        assertEquals("\u2003 B", car.item("lyrics/line/1")?.mediaMetadata?.title)
+        for (bad in listOf("lyrics/line/2", "lyrics/line/-1", "lyrics/line/x", "lyrics/", "lyrics/track/1")) assertNull(bad, car.item(bad))
+        assertNull("a line is not a song", car.queueFor("lyrics/line/0"))
+        lyrics.value = LyricScreen.Lines(listOf("B"), singing = false)
+        assertEquals(listOf("\u2003 B"), rows("lyrics").titles())
+    }
+
+    @Test fun theLyricsTabSaysWhyItIsEmpty() = runBlocking {
+        for ((screen, text) in listOf(
+            LyricScreen.Idle to "Play a song to see its lyrics",
+            LyricScreen.Loading to "Looking for lyrics…",
+            LyricScreen.None to "No synced lyrics for this song",
+            LyricScreen.Failed to "Couldn't load lyrics. Check your internet connection.",
+        )) {
+            lyrics.value = screen
+            assertMessage(text, car.children("lyrics"))
+            assertEquals(text, rows("lyrics").titles().single())
+        }
+    }
+
+    @Test fun theLyricsTabDoesNotWaitForTheLibrary() = runBlocking {
+        val stuck = carLibrary { awaitCancellation() }
+        lyrics.value = LyricScreen.Lines(listOf("A"), singing = true)
+        assertEquals(1, withTimeout(1_000) { stuck.children("lyrics") }!!.size)
+        changes("lyrics", stuck) { next ->
+            lyrics.value = LyricScreen.None
+            assertEquals(1, next())
+        }
+    }
+
+    @Test fun everyNewLineIsReported() = changes("lyrics") { next ->
+        assertNull("nothing changed yet", next())
+        lyrics.value = LyricScreen.Lines(listOf("A", "B"), singing = true)
+        assertEquals(2, next())
+        lyrics.value = LyricScreen.None
+        assertEquals(1, next())
+    }
+
+    @Test fun aNewFavoriteChangesThePlaylistsTab() = changes("playlists") { next ->
+        collection.toggleFavorite(a)
+        assertEquals(1, next())
+        assertEquals("1 song", rows("playlists").single().mediaMetadata.subtitle)
     }
 
     private fun changes(parentId: String, car: CarLibrary = this.car, block: suspend (next: suspend () -> Int?) -> Unit) =

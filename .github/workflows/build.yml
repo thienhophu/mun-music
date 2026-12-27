@@ -35,23 +35,39 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Build Release dùng chung khóa với bản debug, nên chỉ cần đặt file khóa đúng chỗ. Không có bước này thì Gradle tự tạo khóa tạm.
-      - name: Put the signing key in place
-        if: github.ref_type == 'tag'
-        env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-        run: |
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::The secret SIGNING_KEY is missing"
-            exit 1
-          fi
-          mkdir -p ~/.android
-          printf %s "$SIGNING_KEY" | base64 --decode --ignore-garbage > ~/.android/debug.keystore
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+
+      # Bản release dùng chung khóa với bản debug, nên chỉ cần đặt file khóa đúng chỗ. Phải nói rõ chỗ: máy của GitHub đặt
+      # XDG_CONFIG_HOME, nên Gradle không tìm trong ~/.android mà tự tạo khóa khác. Pull request thì ký bằng khóa dùng một lần.
+      - name: Put the signing key in place
+        env:
+          SIGNING_KEY: ${{ github.ref_type == 'tag' && secrets.SIGNING_KEY || '' }}
+          # Khóa của các bản đã phát hành. Ký bằng khóa khác thì điện thoại không cài đè được lên bản đang dùng.
+          RELEASE_SIGNER: 461bb64c6e4726a728202c55e7c8328b0ea99cc735b0938db0feceaf00e912c6
+        run: |
+          home="$RUNNER_TEMP/android"
+          mkdir -p "$home"
+          echo "ANDROID_USER_HOME=$home" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ -z "$SIGNING_KEY" ]; then
+              echo "::error::The secret SIGNING_KEY is missing"
+              exit 1
+            fi
+            printf %s "$SIGNING_KEY" | base64 --decode --ignore-garbage > "$home/debug.keystore"
+          else
+            keytool -genkeypair -keystore "$home/debug.keystore" -storepass android -keypass android -alias androiddebugkey \
+              -dname 'CN=Pull request' -keyalg RSA -keysize 2048 -validity 30
+          fi
+          signer=$(keytool -list -v -keystore "$home/debug.keystore" -storepass android | sed -n 's/^.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          test -n "$signer"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$signer" != "$RELEASE_SIGNER" ]; then
+            echo "::error::SIGNING_KEY holds another key ($signer): phones could not update to this version"
+            exit 1
+          fi
+          echo "SIGNER=$signer" >> "$GITHUB_ENV"
 
       - name: Install the Android SDK packages
         run: |
@@ -75,12 +91,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # Ký bằng khóa khác thì điện thoại không cài đè được lên bản đang dùng.
       - name: Check the signature and collect the files
-        if: github.ref_type == 'tag'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          SIGNER: 461bb64c6e4726a728202c55e7c8328b0ea99cc735b0938db0feceaf00e912c6
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | tee certificate.txt

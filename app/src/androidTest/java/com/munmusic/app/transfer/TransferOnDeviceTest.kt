@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.munmusic.app.collection.PlaylistContents
+import com.munmusic.app.library.Track
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -20,12 +22,11 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLEncoder
-import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.random.Random
 
-/** Server thật, sink thật và trang thật, trên 127.0.0.1 của điện thoại, với PIN do chính test tạo. */
+/** Server thật, sink thật và trang thật, trên 127.0.0.1 của điện thoại. */
 @RunWith(AndroidJUnit4::class)
 class TransferOnDeviceTest {
     @get:Rule val music = TestMusic()
@@ -36,16 +37,12 @@ class TransferOnDeviceTest {
     private val events = CopyOnWriteArrayList<TransferEvent>()
     private val page by lazy { music.context.assets.open("transfer/index.html").use { it.readBytes() } }
 
-    private var auth = newAuth()
     private var server: TransferServer? = null
     private var port = 0
 
-    private fun newAuth() = PinAuth(SystemClock::elapsedRealtime, SecureRandom())
-
-    /** Mỗi lần bật là một server mới với PIN mới, như trong app. */
+    /** Mỗi lần bật là một server mới, như trong app. */
     private fun start(sink: TrackSink = music.sink) {
-        auth = newAuth()
-        server = TransferServer(sink, auth, page, ids) { events += it }.also { port = it.start("127.0.0.1") }
+        server = TransferServer(sink, NoMusic, page, ids) { events += it }.also { port = it.start("127.0.0.1") }
     }
 
     @After fun stopServer() {
@@ -83,21 +80,13 @@ class TransferOnDeviceTest {
 
         private fun line(): String = input.line()
 
-        fun login(): String {
-            send("POST /api/login", "X-Mun-Music: 1", "Content-Length: 6")
-            send(auth.pin.toByteArray())
-            val (status, body) = answer()
-            assertEquals(200, status)
-            return body.decodeToString()
-        }
-
-        fun put(path: String, length: Long, token: String, uploadId: String? = null) = send(
+        fun put(path: String, length: Long, uploadId: String? = null) = send(
             "PUT /api/upload?path=" + URLEncoder.encode(path, "UTF-8").replace("+", "%20"),
-            *listOfNotNull("X-Session: $token", "Content-Length: $length", uploadId?.let { "X-Upload-Id: $it" }).toTypedArray(),
+            *listOfNotNull("X-Mun-Music: 1", "Content-Length: $length", uploadId?.let { "X-Upload-Id: $it" }).toTypedArray(),
         )
 
-        fun upload(path: String, bytes: ByteArray, token: String, uploadId: String? = null): String {
-            put(path, bytes.size.toLong(), token, uploadId)
+        fun upload(path: String, bytes: ByteArray, uploadId: String? = null): String {
+            put(path, bytes.size.toLong(), uploadId)
             send(bytes)
             return answer().let { (status, body) -> "$status ${body.decodeToString()}" }
         }
@@ -131,7 +120,7 @@ class TransferOnDeviceTest {
             assertEquals(200, status)
             assertArrayEquals(page, body)
         }
-        Client().use { assertEquals("201 Trốn tìm.mp3", it.upload("Đen Vâu/Trốn tìm.mp3", song, it.login())) }
+        Client().use { assertEquals("201 Trốn tìm.mp3", it.upload("Đen Vâu/Trốn tìm.mp3", song)) }
         val row = music.visible().single()
         assertEquals("${TestMusic.FOLDER}Đen Vâu/", row.folder)
         assertArrayEquals(song, music.bytes(row))
@@ -142,12 +131,11 @@ class TransferOnDeviceTest {
         start()
         val blocks = 1600
         val seconds = Client().use {
-            val token = it.login()
             val random = Random(3)
             // Tạo sẵn dữ liệu để không tính thời gian đó vào tốc độ.
             val data = List(16) { random.nextBytes(65_536) }
             val begin = SystemClock.elapsedRealtimeNanos()
-            it.put("big.flac", blocks * 65_536L, token)
+            it.put("big.flac", blocks * 65_536L)
             repeat(blocks) { n -> it.send(data[n % 16].also { block -> block[0] = n.toByte() }) }
             assertEquals(201, it.answer().first)
             val taken = (SystemClock.elapsedRealtimeNanos() - begin) / 1e9
@@ -169,17 +157,16 @@ class TransferOnDeviceTest {
     @Test fun aResentFileIsSavedOnceEvenAfterTurningOffAndOn() {
         start()
         Client().use {
-            val token = it.login()
-            repeat(2) { _ -> assertEquals("201 a.mp3", it.upload("a.mp3", song, token, id)) }
+            repeat(2) { _ -> assertEquals("201 a.mp3", it.upload("a.mp3", song, id)) }
         }
         server!!.stop()
         start()
-        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, it.login(), id)) }
+        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, id)) }
         assertEquals("a.mp3", music.everything().single().name)
 
         // Người dùng xóa file rồi gửi lại thì phải lưu lại.
         music.resolver.delete(music.visible().single().uri, null, null)
-        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, it.login(), id)) }
+        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, id)) }
         assertArrayEquals(song, music.bytes(music.visible().single()))
     }
 
@@ -188,7 +175,7 @@ class TransferOnDeviceTest {
             start()
             assertEquals("round $round", 8080, port)
             Client().use {
-                it.put("a.mp3", 50_000_000, it.login())
+                it.put("a.mp3", 50_000_000)
                 it.send(ByteArray(5_000_000))
                 eventually("receiving") { events.lastOrNull() is TransferEvent.Progress && music.everything().size == 1 }
                 server!!.stop()
@@ -204,14 +191,13 @@ class TransferOnDeviceTest {
 
     @Test fun aLostConnectionLeavesNothing() {
         start()
-        val token = Client().use { it.login() }
         Client().use {
-            it.put("a.mp3", 50_000_000, token, id)
+            it.put("a.mp3", 50_000_000, id)
             it.send(song)
             eventually("receiving") { music.everything().size == 1 }
         }
         eventually("cleaned up") { music.everything().isEmpty() }
-        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song, token)) }
+        Client().use { assertEquals("201 a.mp3", it.upload("a.mp3", song)) }
     }
 
     private fun report(speed: String) =
@@ -221,6 +207,15 @@ class TransferOnDeviceTest {
 
     private fun report(what: String, bytes: Long, nanos: Long) =
         report("%s: %.0f MB, %.1f MB/s".format(what, bytes / 1e6, bytes * 1e3 / nanos))
+
+    private object NoMusic : PhoneMusic {
+        override suspend fun tracks() = emptyList<Track>()
+        override suspend fun playlists() = emptyList<PlaylistContents>()
+        override suspend fun create(name: String) = 0L
+        override suspend fun add(playlistId: Long, trackIds: List<Long>) = Unit
+        override suspend fun remove(playlistId: Long, rowIds: List<Long>) = Unit
+        override suspend fun move(playlistId: Long, rowId: Long, to: Int) = Unit
+    }
 
     /** Nhận rồi bỏ đi, để đo riêng server mà không tính bộ nhớ. */
     private object Discard : TrackSink {
@@ -250,9 +245,8 @@ class TransferOnDeviceTest {
         fun upload(what: String, sink: TrackSink, size: Long) {
             start(sink)
             Client().use {
-                val token = it.login()
                 val begin = System.nanoTime()
-                it.put("big.flac", size, token)
+                it.put("big.flac", size)
                 it.sendBlocks(size)
                 assertEquals(201, it.answer().first)
                 report(what, size, System.nanoTime() - begin)

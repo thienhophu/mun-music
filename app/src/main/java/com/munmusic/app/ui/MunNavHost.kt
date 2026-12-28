@@ -8,6 +8,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -18,6 +19,7 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
+import com.munmusic.app.transfer.TransferService
 import com.munmusic.app.transfer.TransferState
 import com.munmusic.app.ui.collection.CollectionAction
 import com.munmusic.app.ui.collection.PlaylistScreen
@@ -86,6 +88,11 @@ fun MunNavHost(
         }
         composable(TRANSFER) {
             val state by transfer.collectAsStateWithLifecycle()
+            // Tắt màn hình điện thoại hay sang app khác cũng là rời đi.
+            LifecycleStartEffect(Unit) {
+                TransferService.onScreen(true)
+                onStopOrDispose { TransferService.onScreen(false) }
+            }
             TransferScreen(state = state, onSwitch = onTransfer, onBack = back)
         }
         composable(SEARCH) {

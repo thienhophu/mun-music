@@ -29,6 +29,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.net.BindException
@@ -39,19 +40,19 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-private const val SESSION_HEADER = "X-Session"
 private const val PAGE_HEADER = "X-Mun-Music"
 private const val UPLOAD_ID_HEADER = "X-Upload-Id"
 private const val SPARE_BYTES = 50L * 1024 * 1024
 private const val BLOCK_BYTES = 64 * 1024
-private const val MAX_PIN_BYTES = 16
+private const val MAX_TEXT_BYTES = 1024 * 1024
+private const val MAX_PLAYLIST_NAME = 200
 private const val PROGRESS_INTERVAL_MS = 200L
 private const val STOP_TIMEOUT_MS = 5_000L
 private const val SAVE_FAILED = "The phone couldn't save this file. Try again."
 
 private val SECURITY_HEADERS = mapOf(
     "X-Content-Type-Options" to "nosniff",
-    // form-action 'none': form của trang không tự gửi được, nên PIN không thể rơi vào URL.
+    // Trang không có form nào, nên cấm hẳn form-action.
     "Content-Security-Policy" to "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
         "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Referrer-Policy" to "no-referrer",
@@ -71,7 +72,7 @@ sealed interface TransferEvent {
 internal data class TransferLimits(
     val uploads: Int = 3,
     val stallTimeout: Duration = 30.seconds,
-    val loginTimeout: Duration = 10.seconds,
+    val textTimeout: Duration = 10.seconds,
     val drainBytes: Long = 64L * 1024 * 1024,
     val drainTime: Duration = 10.seconds,
     /**
@@ -85,12 +86,15 @@ internal data class TransferLimits(
 /**
  * Server HTTP nhận nhạc từ trình duyệt trong mạng nội bộ. Không phụ thuộc Android.
  *
+ * Không có mật khẩu: trong lúc server bật, ai cùng mạng cũng gửi được nhạc, xem được tên bài và sửa được playlist.
+ * Chỉ chặn trang web lạ, xem [isOurPage].
+ *
  * [onEvent] được gọi từ luồng của server, có thể nhiều luồng cùng lúc: hãy trả về nhanh, tự chuyển sang luồng giao diện
  * và không gọi [stop] trong đó. Listener ném lỗi thì lỗi bị bỏ qua.
  */
 class TransferServer internal constructor(
     private val sink: TrackSink,
-    private val auth: PinAuth,
+    private val music: PhoneMusic,
     private val page: ByteArray,
     private val limits: TransferLimits,
     private val clock: () -> Long,
@@ -98,16 +102,16 @@ class TransferServer internal constructor(
     private val ids: UploadIds = UploadIds(limits.rememberedIds),
     private val onEvent: (TransferEvent) -> Unit,
 ) {
-    constructor(sink: TrackSink, auth: PinAuth, page: ByteArray, onEvent: (TransferEvent) -> Unit) :
-        this(sink, auth, page, UploadIds(), onEvent)
+    constructor(sink: TrackSink, music: PhoneMusic, page: ByteArray, onEvent: (TransferEvent) -> Unit) :
+        this(sink, music, page, UploadIds(), onEvent)
 
     internal constructor(
         sink: TrackSink,
-        auth: PinAuth,
+        music: PhoneMusic,
         page: ByteArray,
         ids: UploadIds,
         onEvent: (TransferEvent) -> Unit,
-    ) : this(sink, auth, page, TransferLimits(), { System.nanoTime() / 1_000_000 }, ids, onEvent)
+    ) : this(sink, music, page, TransferLimits(), { System.nanoTime() / 1_000_000 }, ids, onEvent)
 
     private var server: EmbeddedServer<*, *>? = null
     private val active = mutableSetOf<Upload>()
@@ -122,7 +126,10 @@ class TransferServer internal constructor(
     }
 
     private companion object {
-        val SESSION_NEEDED = Reply(HttpStatusCode.Unauthorized, "Enter the PIN again.")
+        val NOT_OUR_PAGE = Reply(HttpStatusCode.Forbidden, "Reload this page and try again.")
+        val BAD_REQUEST = Reply(HttpStatusCode.BadRequest, "The phone couldn't do that. Reload this page and try again.")
+        val CONTROL = Regex("\\p{Cc}+")
+        val NUMERIC_HOST = Regex("[0-9.]+(:[0-9]+)?")
         val NOT_FOUND = Reply(HttpStatusCode.NotFound, "")
     }
 
@@ -200,9 +207,13 @@ class TransferServer internal constructor(
         val path = call.request.path()
         return when (call.request.httpMethod) {
             HttpMethod.Get if path == "/" -> Reply(HttpStatusCode.OK, page, ContentType.Text.Html)
-            HttpMethod.Post if path == "/api/login" -> login(call)
             HttpMethod.Get if path == "/api/upload" -> savedUpload(call)
             HttpMethod.Put if path == "/api/upload" -> upload(call)
+            HttpMethod.Get if path == "/api/music" -> music(call) { json(musicJson(music.playlists(), music.tracks())) }
+            HttpMethod.Post if path == "/api/playlists" -> createPlaylist(call)
+            HttpMethod.Post if path == "/api/playlists/add" -> changePlaylist(call, music::add)
+            HttpMethod.Post if path == "/api/playlists/remove" -> changePlaylist(call, music::remove)
+            HttpMethod.Post if path == "/api/playlists/move" -> moveInPlaylist(call)
             else -> NOT_FOUND
         }
     }
@@ -219,39 +230,55 @@ class TransferServer internal constructor(
         if (finished != true) body.cancel(IOException("Unwanted request body"))
     }
 
-    private suspend fun login(call: ApplicationCall): Reply {
-        // Trang web lạ gửi được POST tới đây nhưng không kèm được header riêng khi không có CORS. Từ chối trước khi tính
-        // là một lần thử, để trang đó không khóa được PIN.
-        if (call.request.headers[PAGE_HEADER] != "1") {
-            return Reply(HttpStatusCode.Forbidden, "Reload this page and enter the PIN again.")
-        }
-        val attempt = withTimeoutOrNull(limits.loginTimeout) { readPin(call.receiveChannel()) }
-            ?: return Reply(HttpStatusCode.RequestTimeout, "The connection stalled. Try again.")
-        return when (val result = auth.login(attempt)) {
-            is LoginResult.Ok -> Reply(HttpStatusCode.OK, result.token)
-            LoginResult.WrongPin -> Reply(HttpStatusCode.Unauthorized, "Wrong PIN.")
-            is LoginResult.Locked -> {
-                val wait = if (result.seconds == 1) "1 second" else "${result.seconds} seconds"
-                Reply(HttpStatusCode.TooManyRequests, "Too many wrong PINs. Try again in $wait.")
-            }
-        }
+    private fun json(text: String) = Reply(HttpStatusCode.OK, text.toByteArray(), ContentType.Application.Json)
+
+    private inline fun music(call: ApplicationCall, answer: () -> Reply): Reply =
+        if (isOurPage(call)) answer() else NOT_OUR_PAGE
+
+    /** Mọi thay đổi trả về các playlist mới nhất, nên trang không phải hỏi lại. */
+    private suspend fun createPlaylist(call: ApplicationCall) = music(call) {
+        val name = readText(call)?.replace(CONTROL, " ")?.trim()
+        if (name.isNullOrEmpty() || name.length > MAX_PLAYLIST_NAME) return@music BAD_REQUEST
+        val created = music.create(name)
+        json(musicJson(music.playlists(), created = created))
     }
 
-    /** Thân dài quá thì không đọc tiếp và trả chuỗi rỗng, tức là một PIN sai. */
-    private suspend fun readPin(body: ByteReadChannel): String {
-        val bytes = ByteArray(MAX_PIN_BYTES + 1)
-        var size = 0
-        while (size < bytes.size) {
-            val count = body.readAvailable(bytes, size, bytes.size - size)
-            if (count == -1) return bytes.decodeToString(0, size).trim()
-            size += count
+    /** Thân là các số, mỗi dòng một số: id bài khi thêm, id hàng khi bỏ ra. */
+    private suspend fun changePlaylist(call: ApplicationCall, change: suspend (Long, List<Long>) -> Unit) = music(call) {
+        val id = parameter(call, "id")?.toLongOrNull()
+        val lines = readText(call)?.lines()?.filter { it.isNotBlank() }
+        val numbers = lines?.mapNotNull { it.trim().toLongOrNull() }
+        if (id == null || numbers.isNullOrEmpty() || numbers.size != lines.size) return@music BAD_REQUEST
+        change(id, numbers)
+        json(musicJson(music.playlists()))
+    }
+
+    private suspend fun moveInPlaylist(call: ApplicationCall) = music(call) {
+        val id = parameter(call, "id")?.toLongOrNull()
+        val row = parameter(call, "row")?.toLongOrNull()
+        val to = parameter(call, "to")?.toIntOrNull()
+        if (id == null || row == null || to == null) return@music BAD_REQUEST
+        music.move(id, row, to)
+        json(musicJson(music.playlists()))
+    }
+
+    /** Thân yêu cầu dạng chữ, hoặc null nếu dài quá [MAX_TEXT_BYTES] hay gửi quá chậm. */
+    private suspend fun readText(call: ApplicationCall): String? = withTimeoutOrNull(limits.textTimeout) {
+        val body = call.receiveChannel()
+        val text = ByteArrayOutputStream()
+        val block = ByteArray(BLOCK_BYTES)
+        while (true) {
+            val count = body.readAvailable(block, 0, block.size)
+            if (count == -1) return@withTimeoutOrNull text.toByteArray().decodeToString()
+            if (text.size() + count > MAX_TEXT_BYTES) return@withTimeoutOrNull null
+            text.write(block, 0, count)
         }
-        return ""
+        null
     }
 
     /** Mọi điều kiện được xét xong trước khi đọc thân và trước [TrackSink.create]. */
     private suspend fun upload(call: ApplicationCall): Reply {
-        if (!hasSession(call)) return SESSION_NEEDED
+        if (!isOurPage(call)) return NOT_OUR_PAGE
         val total = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (total == null || total < 0) {
             return Reply(HttpStatusCode.LengthRequired, "The browser didn't say how big this file is.")
@@ -290,7 +317,12 @@ class TransferServer internal constructor(
         }
     }
 
-    private fun hasSession(call: ApplicationCall) = auth.isValid(call.request.headers[SESSION_HEADER])
+    /**
+     * Trang web lạ mở trên máy tính không được gửi file hộ. Khi không có CORS thì nó không kèm được header riêng. Nó cũng
+     * có thể trỏ tên miền của mình về địa chỉ điện thoại (DNS rebinding), nhưng khi đó Host là tên miền, không phải số.
+     */
+    private fun isOurPage(call: ApplicationCall) = call.request.headers[PAGE_HEADER] == "1" &&
+        call.request.headers[HttpHeaders.Host]?.matches(NUMERIC_HOST) == true
 
     private fun parameter(call: ApplicationCall, name: String): String? = try {
         call.request.queryParameters[name]
@@ -352,7 +384,7 @@ class TransferServer internal constructor(
      * nghe câu trả lời thì bị ngắt ở giới hạn của [discardRest].
      */
     private suspend fun savedUpload(call: ApplicationCall): Reply {
-        if (!hasSession(call)) return SESSION_NEEDED
+        if (!isOurPage(call)) return NOT_OUR_PAGE
         val saved = ids.findSaved(
             id = call.request.headers[UPLOAD_ID_HEADER].orEmpty(),
             path = parameter(call, "path").orEmpty(),

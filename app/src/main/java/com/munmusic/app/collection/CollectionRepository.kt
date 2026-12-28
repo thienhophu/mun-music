@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /** Một thứ được đọc từ database, để giao diện biết cái nào đọc không được. */
 enum class Read { Playlists, Favorites, FavoriteKeys, Entries }
@@ -28,6 +29,9 @@ data class PlaylistInfo(val id: Long, val name: String, val count: Int)
 
 /** Một bài đang thấy trong playlist; [rowId] phân biệt được hai lần thêm của cùng một bài. */
 data class PlaylistEntry(val rowId: Long, val track: Track)
+
+/** Một playlist cùng các bài đang thấy trong đó, đúng thứ tự. */
+data class PlaylistContents(val id: Long, val name: String, val entries: List<PlaylistEntry>)
 
 /**
  * Playlist và yêu thích. Bài đã rời thư viện vẫn nằm trong database nhưng bị ẩn, file quay lại thì hiện lại.
@@ -80,6 +84,15 @@ class CollectionRepository(
             .flowOn(Dispatchers.Default)
             .guarded(Read.Entries, emptyList())
 
+    /** Mọi playlist lúc này, cùng thứ tự với [playlists]. Khác với các flow, đọc không được thì ném lỗi. */
+    suspend fun contents(): List<PlaylistContents> = withContext(Dispatchers.Default) {
+        val (lists, rows) = db.withTransaction { dao.playlistsNow() to dao.allRowsNow() }
+        val entries = rows.groupBy { it.playlistId }.mapValues { visible(it.value, library.value) }
+        val vietnamese = vietnameseCollator()
+        lists.map { PlaylistContents(it.id, it.name, entries[it.id].orEmpty()) }
+            .sortedWith { a, b -> vietnamese.compare(a.name, b.name) }
+    }
+
     suspend fun toggleFavorite(track: Track) = db.withTransaction {
         if (dao.deleteFavorite(track.key) == 0) dao.insert(FavoriteRow(trackKey = track.key))
     }
@@ -95,8 +108,14 @@ class CollectionRepository(
 
     suspend fun delete(id: Long) = dao.deletePlaylist(id)
 
-    suspend fun add(id: Long, track: Track) = db.withTransaction {
-        dao.insert(PlaylistTrackRow(playlistId = id, trackKey = track.key, position = dao.lastPosition(id) + 1))
+    suspend fun add(id: Long, track: Track) = addAll(id, listOf(track))
+
+    /** Thêm vào cuối theo đúng thứ tự, hoặc không thêm bài nào. */
+    suspend fun addAll(id: Long, tracks: List<Track>) = db.withTransaction {
+        val next = dao.lastPosition(id) + 1
+        tracks.forEachIndexed { i, track ->
+            dao.insert(PlaylistTrackRow(playlistId = id, trackKey = track.key, position = next + i))
+        }
     }
 
     suspend fun remove(id: Long, position: Int) = db.withTransaction {
@@ -125,6 +144,17 @@ class CollectionRepository(
      */
     suspend fun removeEntry(id: Long, rowId: Long) = db.withTransaction {
         remove(id, positionOf(id, rowId))
+    }
+
+    /** Như [removeEntry], cho nhiều hàng. */
+    suspend fun removeEntries(id: Long, rowIds: List<Long>) = db.withTransaction {
+        val wanted = rowIds.toSet()
+        visible(dao.rows(id), library.value).filter { it.rowId in wanted }.forEach { dao.deleteRow(it.rowId) }
+    }
+
+    /** Đưa hàng [rowId] tới vị trí [to] trong danh sách đang thấy. */
+    suspend fun moveEntryTo(id: Long, rowId: Long, to: Int) = db.withTransaction {
+        move(id, positionOf(id, rowId), to)
     }
 
     /** Dời hàng [rowId] đi [by] chỗ so với vị trí đang thấy lúc này. */

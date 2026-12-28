@@ -44,6 +44,31 @@ class CollectionRepositoryTest {
     private suspend fun favorites() = repository.favorites.first().map { it.title }
     private suspend fun info() = repository.playlists.first()
 
+    @Test fun contentsShowEveryPlaylistInOrder() = runBlocking {
+        val mix = repository.createPlaylist("Mix")
+        val empty = repository.createPlaylist("Âm nhạc")
+        repository.addAll(mix, listOf(c, a, b))
+        repository.addAll(mix, listOf(a))
+        have(a, b)
+        val shown = repository.contents().map { list -> Triple(list.id, list.name, list.entries.map { it.track.title }) }
+        assertEquals(listOf(Triple(empty, "Âm nhạc", emptyList()), Triple(mix, "Mix", listOf("a", "b", "a"))), shown)
+    }
+
+    @Test fun entriesCanBeRemovedTogetherAndMovedToAPlace() = runBlocking {
+        val mix = playlist(a, b, a, c, d)
+        val other = playlist(a)
+        val rows = repository.contents().first { it.id == mix }.entries.map { it.rowId }
+        val foreign = repository.contents().first { it.id == other }.entries.single().rowId
+        repository.removeEntries(mix, listOf(rows[2], rows[1], foreign, 999))
+        assertEquals(listOf("a", "c", "d"), titles(mix))
+        assertEquals(listOf("a"), titles(other))
+        repository.moveEntryTo(mix, rows[4], 0)
+        assertEquals(listOf("d", "a", "c"), titles(mix))
+        repository.moveEntryTo(mix, rows[4], 9)
+        repository.moveEntryTo(mix, 999, 0)
+        assertEquals(listOf("d", "a", "c"), titles(mix))
+    }
+
     @Test fun togglingAFavoriteTwiceLeavesNone() = runBlocking {
         repository.toggleFavorite(a)
         assertEquals(listOf("a"), favorites())

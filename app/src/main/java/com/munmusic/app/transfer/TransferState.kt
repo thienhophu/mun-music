@@ -43,10 +43,7 @@ sealed interface TransferState {
     data class Off(override val log: TransferLog = TransferLog()) : TransferState
     data class Starting(override val log: TransferLog = TransferLog()) : TransferState
 
-    data class Running(val url: String, val pin: String, override val log: TransferLog) : TransferState {
-        /** Không để PIN lọt vào log. */
-        override fun toString() = "Running($url)"
-    }
+    data class Running(val url: String, override val log: TransferLog) : TransferState
 
     data class Error(val message: String, override val log: TransferLog = TransferLog()) : TransferState
 }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -16,7 +17,8 @@ import org.junit.rules.Timeout
 import java.io.IOException
 import java.net.Socket
 import java.net.URI
-import java.security.SecureRandom
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** Một lần bật, từ lúc chọn địa chỉ tới lúc mất mạng. Server thật, chỉ mạng là giả. */
 class RunTransferTest {
@@ -29,7 +31,7 @@ class RunTransferTest {
         override fun create(path: UploadPath) = throw IOException()
     }
 
-    private fun server() = TransferServer(sink, PinAuth({ 0 }, SecureRandom()), ByteArray(0)) {}
+    private fun server() = TransferServer(sink, FakeMusic(), ByteArray(0)) {}
 
     private fun answers(url: String) = runCatching { URI(url).let { Socket(it.host, it.port).close() } }.isSuccess
 
@@ -41,7 +43,7 @@ class RunTransferTest {
 
     @Test fun losingTheAddressStopsTheServer() = runBlocking {
         val url = CompletableDeferred<String>()
-        val end = async(Dispatchers.Default) { runTransfer(networks, { server() }, url::complete) }
+        val end = async(Dispatchers.Default) { runTransfer(networks, { server() }, onRunning = url::complete) }
         assertTrue(url.await().startsWith("http://127.0.0.1:"))
         assertTrue(answers(url.await()))
 
@@ -55,9 +57,49 @@ class RunTransferTest {
         assertFalse(answers(url.await()))
     }
 
+    @Test fun beingIdleStopsTheServer() = runBlocking {
+        val url = CompletableDeferred<String>()
+        val idle = CompletableDeferred<Unit>()
+        val end = async(Dispatchers.Default) { runTransfer(networks, { server() }, idle::await, url::complete) }
+        assertTrue(answers(url.await()))
+        idle.complete(Unit)
+        assertEquals(TransferEnd.Idle, end.await())
+        assertFalse(answers(url.await()))
+    }
+
+    @Test fun theScreenKeepsItOn() = runBlocking {
+        val shown = MutableStateFlow(true)
+        val idle = async { awaitIdle(shown, MutableStateFlow(0), 100.milliseconds) }
+        delay(400)
+        assertTrue(idle.isActive)
+        shown.value = false
+        idle.await()
+    }
+
+    @Test fun comingBackStartsTheWaitOver() = runBlocking {
+        val shown = MutableStateFlow(false)
+        val idle = async { awaitIdle(shown, MutableStateFlow(0), 1.seconds) }
+        delay(300)
+        shown.value = true
+        delay(1200)
+        assertTrue(idle.isActive)
+        idle.cancelAndJoin()
+    }
+
+    @Test fun uploadsKeepItOnAfterLeavingTheScreen() = runBlocking {
+        val uploads = MutableStateFlow(0)
+        val idle = async { awaitIdle(MutableStateFlow(false), uploads, 1.seconds) }
+        repeat(8) {
+            delay(200)
+            uploads.value++
+        }
+        assertTrue(idle.isActive)
+        idle.await()
+    }
+
     @Test fun cancellingStopsTheServerBeforeItReturns() = runBlocking {
         val url = CompletableDeferred<String>()
-        val job = async(Dispatchers.Default) { runTransfer(networks, { server() }, url::complete) }
+        val job = async(Dispatchers.Default) { runTransfer(networks, { server() }, onRunning = url::complete) }
         assertTrue(answers(url.await()))
         job.cancelAndJoin()
         assertFalse(answers(url.await()))

@@ -28,7 +28,7 @@ body {
 .page { max-width: 808px; margin: 0 auto; padding: 32px 24px 24px; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 h1 { font-size: 18px; font-weight: 600; margin-bottom: 24px; }
-h2, #login label { font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
 .secondary { color: var(--text-secondary); }
 
 :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -52,7 +52,6 @@ button:disabled, button.main:disabled { background: var(--raised); color: var(--
 button.small { min-height: 40px; padding: 0 18px; font-size: 14px; }
 button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 
-/* Ô PIN và vùng thả dùng chung một khung, thay chỗ cho nhau. */
 .stage {
   display: flex;
   flex-direction: column;
@@ -73,22 +72,84 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .has-files #drop svg { display: none; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; }
 
-#pin {
-  width: 236px;
-  height: 64px;
-  margin-top: 12px;
-  padding: 0 0 0 .3em;
-  border: 1px solid var(--control-line);
-  border-radius: 16px;
-  background: var(--background);
-  color: var(--text);
-  font: 600 30px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .3em;
-  text-align: center;
+/* Hai màn hình: gửi nhạc, và nhạc đang có trên điện thoại. */
+#tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+#tabs button { font-variant-numeric: tabular-nums; background: none; color: var(--text-secondary); }
+#tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
+.page.wide { max-width: 1120px; }
+
+#music { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+#lists { list-style: none; margin: 0 0 12px; max-height: calc(100vh - 220px); overflow-y: auto; }
+#lists button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+  align-items: center;
 }
-#login button { min-width: 236px; }
-#login-message { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+#lists button:hover { background: var(--surface); }
+#lists button[aria-current="true"] { background: var(--raised); font-weight: 600; }
+#lists button.over { box-shadow: inset 0 0 0 2px var(--accent); }
+#lists span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lists span:last-child { color: var(--text-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+#search, #add-to, #name {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--control-line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+#search { width: 100%; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 72px; }
+.toolbar label { display: flex; align-items: center; gap: 12px; padding-left: 12px; margin-right: auto; font-variant-numeric: tabular-nums; }
+#add-to { max-width: 240px; min-height: 40px; }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--text); flex: none; }
+#songs-message { padding: 48px 24px; text-align: center; color: var(--text-secondary); }
+#songs-scroller { height: calc(100vh - 340px); min-height: 320px; overflow-y: auto; border-radius: 16px; background: var(--surface); }
+#songs { position: relative; list-style: none; }
+#songs li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+#songs li:hover { background: #1F1F23; }
+#songs li.selected { background: var(--raised); }
+#songs li.before { box-shadow: inset 0 2px 0 var(--accent); }
+#songs li.after { box-shadow: inset 0 -2px 0 var(--accent); }
+#songs .words { flex: 1; min-width: 0; }
+#songs .words span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+#songs .words span + span, #songs .time { color: var(--text-secondary); font-size: 14px; }
+#songs .time { font-variant-numeric: tabular-nums; }
+#songs .move { min-height: 40px; width: 40px; padding: 0; border-radius: 12px; background: none; }
+#songs .move:hover { background: #3A3A42; }
+#music-status { min-height: 24px; margin-top: 12px; }
+
+dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 24px; background: var(--surface); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
+#name { width: 100%; background: var(--background); }
+
+@media (max-width: 720px) {
+  #music { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #lists { display: flex; overflow-x: auto; margin-bottom: 8px; }
+  #lists li { flex: none; max-width: 200px; }
+  #songs-scroller { height: calc(100vh - 440px); }
+}
 
 #lost {
   display: flex;
@@ -153,7 +214,7 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 @media (max-width: 559px) {
   .page { padding: 20px 16px 32px; }
   h1 { margin-bottom: 16px; }
-  h2, #login label { font-size: 24px; }
+  h2 { font-size: 24px; }
   .stage { min-height: 380px; padding: 32px 16px; border-radius: 24px; }
   .actions { width: 100%; }
   .actions button { flex: 1 1 130px; padding: 0 12px; }
@@ -169,20 +230,18 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
   <h1>Mun Music</h1>
   <noscript>Turn on JavaScript to send music to your phone.</noscript>
 
-  <form class="stage" id="login" novalidate hidden>
-    <label for="pin">Enter the PIN shown on your phone</label>
-    <p class="secondary" id="pin-help">It has 6 digits and is on the transfer screen in the app.</p>
-    <input id="pin" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" aria-describedby="pin-help login-message">
-    <button class="main" id="connect">Connect</button>
-    <p id="login-message"><span id="login-error" role="alert"></span> <span id="login-wait"></span></p>
-  </form>
+  <div id="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-send" aria-controls="send-view" aria-selected="true">Send music</button>
+    <button type="button" role="tab" id="tab-music" aria-controls="music-view" aria-selected="false" tabindex="-1">Music on your phone</button>
+  </div>
 
-  <section class="stage" id="drop" aria-labelledby="drop-title" hidden>
+  <div id="send-view" role="tabpanel" aria-labelledby="tab-send">
+  <section class="stage" id="drop" aria-labelledby="drop-title">
     <svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M21 8h-3a5 5 0 0 0-5 5v32a5 5 0 0 0 5 5h20a5 5 0 0 0 5-5V13a5 5 0 0 0-5-5h-3M28 4v28M19 24l9 9 9-9M25 43h6"/>
     </svg>
     <h2 id="drop-title">Drop music or folders here</h2>
-    <p class="secondary">MP3, M4A, AAC, FLAC, WAV, OGG and OPUS files. Keep the transfer screen open on your phone.</p>
+    <p class="secondary">MP3, M4A, AAC, FLAC, WAV, OGG and OPUS files.</p>
     <div class="actions">
       <button class="main" type="button" id="choose-files">Choose files</button>
       <button type="button" id="choose-folder">Choose folder</button>
@@ -210,6 +269,38 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
     <div id="scroller" role="region" aria-label="File list" tabindex="0"><ul id="list" role="list"></ul></div>
   </section>
 
+  </div>
+
+  <div id="music-view" role="tabpanel" aria-labelledby="tab-music" hidden>
+    <div id="music">
+      <nav aria-label="Playlists">
+        <ul id="lists" role="list"></ul>
+        <button class="small" type="button" id="new-list">New playlist</button>
+      </nav>
+      <section aria-label="Songs">
+        <input type="search" id="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off" spellcheck="false">
+        <div class="toolbar">
+          <label><input type="checkbox" id="select-all"> <span id="selected"></span></label>
+          <select id="add-to" aria-label="Add selected songs to a playlist"></select>
+          <button class="small" type="button" id="remove">Remove from playlist</button>
+          <button class="small" type="button" id="refresh">Refresh</button>
+        </div>
+        <p id="songs-message"></p>
+        <div id="songs-scroller" tabindex="0" role="region" aria-label="Song list"><ul id="songs" role="list"></ul></div>
+        <p class="secondary" id="music-status" role="status"></p>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="naming" aria-labelledby="name-label">
+    <label for="name" id="name-label">Playlist name</label>
+    <input id="name" maxlength="200" autocomplete="off">
+    <div class="actions">
+      <button type="button" id="name-cancel">Cancel</button>
+      <button class="main" type="button" id="name-ok">Create</button>
+    </div>
+  </dialog>
+
   <p class="sr-only" id="live" aria-live="polite"></p>
 </main>
 
@@ -218,8 +309,9 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 'use strict';
 
 const SUPPORTED = new Set(['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'opus']);
-const LOST = 'Lost connection to the phone. Check WiFi and the transfer screen in the app.';
-const TOKEN_KEY = 'mun-session';
+const LOST = 'Lost connection to the phone. Check WiFi and that Receive music is still on in the app.';
+// Trang web khác không gửi được header riêng này, nên không gửi file hộ được.
+const PAGE = { 'X-Mun-Music': '1' };
 const CHECK_TIMEOUT_MS = 8000;
 const QUIET_MS = 20000;        // không có tiến độ lâu thế này thì hỏi thử điện thoại
 const BUSY_WAIT_MS = 2000;
@@ -244,20 +336,7 @@ function size(bytes) {
   return bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(2)} GB`;
 }
 
-// ---------------------------------------------------------------- Phiên và kết nối
-
-let token = readToken();
-
-function readToken() {
-  try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; }
-}
-
-function saveToken(value) {
-  token = value;
-  try {
-    if (value) sessionStorage.setItem(TOKEN_KEY, value); else sessionStorage.removeItem(TOKEN_KEY);
-  } catch { /* trình duyệt chặn lưu: vẫn dùng được tới khi tải lại trang */ }
-}
+// ---------------------------------------------------------------- Kết nối
 
 /** Trả { status, text }; status 0 nghĩa là không nhận được câu trả lời. */
 function request(method, target, body, timeout, headers) {
@@ -272,103 +351,17 @@ function request(method, target, body, timeout, headers) {
 }
 
 /**
- * Hỏi điện thoại bằng một yêu cầu rỗng, không tạo file nào: 'ok', 'session' (cần PIN lại) hoặc 'unreachable'.
+ * Hỏi điện thoại bằng một yêu cầu rỗng, không tạo file nào. Trả true nếu điện thoại còn trả lời.
  * WiFi hay chập chờn vài giây nên hỏi hai lần.
  */
 async function checkPhone() {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await pause(1000);
-    const { status } = await request('PUT', '/api/upload?path=', null, CHECK_TIMEOUT_MS, { 'X-Session': token });
-    if (status) return status === 401 ? 'session' : 'ok';
+    const { status } = await request('PUT', '/api/upload?path=', null, CHECK_TIMEOUT_MS, PAGE);
+    if (status) return true;
   }
-  return 'unreachable';
+  return false;
 }
-
-// ---------------------------------------------------------------- Nhập PIN
-
-let lockTimer = 0;
-let connecting = false;
-
-function showLogin(message) {
-  saveToken(null);
-  $('drop').hidden = true;
-  $('lost').hidden = true;
-  $('login').hidden = false;
-  loginMessage(message);
-  $('pin').value = '';
-  $('pin').focus();
-  schedule();
-}
-
-function showDrop() {
-  $('login').hidden = true;
-  $('drop').hidden = false;
-}
-
-function loginMessage(error) {
-  $('login-error').textContent = error;
-  $('login-wait').textContent = '';
-}
-
-function lockFor(seconds) {
-  const until = Date.now() + seconds * 1000;
-  const tick = () => {
-    const left = Math.ceil((until - Date.now()) / 1000);
-    $('connect').disabled = left > 0;
-    if (left > 0) {
-      setText($('login-wait'), `Try again in ${plural(left, 'second')}.`);
-      return;
-    }
-    clearInterval(lockTimer);
-    lockTimer = 0;
-    loginMessage('You can enter the PIN now.');
-  };
-  loginMessage('Too many wrong PINs.');
-  clearInterval(lockTimer);
-  lockTimer = setInterval(tick, 250);
-  tick();
-}
-
-$('pin').addEventListener('input', () => {
-  const digits = $('pin').value.replace(/\D/g, '').slice(0, 6);
-  if ($('pin').value !== digits) $('pin').value = digits;
-});
-
-$('login').addEventListener('submit', async event => {
-  event.preventDefault();
-  if (connecting || lockTimer) return;
-  const pin = $('pin').value;
-  if (pin.length !== 6) {
-    loginMessage('The PIN has 6 digits.');
-    $('pin').focus();
-    return;
-  }
-  connecting = true;
-  loginMessage('');
-  // Trang web khác không gửi được header riêng này, nên không khóa được PIN hộ người dùng.
-  const { status, text } = await request('POST', '/api/login', pin, 15000, { 'X-Mun-Music': '1' });
-  connecting = false;
-  if (status === 200) {
-    saveToken(text);
-    $('pin').value = '';
-    paused = false;
-    showDrop();
-    $('choose-files').focus();
-    announce('Connected.');
-    schedule();
-    sendAll();
-    return;
-  }
-  if (status === 429) {
-    lockFor(Number(/\d+/.exec(text)?.[0] ?? 60));
-  } else if (status === 0) {
-    loginMessage(LOST);
-  } else {
-    loginMessage(text || 'The phone couldn\'t check the PIN. Try again.');
-  }
-  $('pin').focus();
-  $('pin').select();
-});
 
 // ---------------------------------------------------------------- Danh sách file
 // state: waiting, sending, done, failed (gửi lại được), rejected (không bao giờ gửi)
@@ -577,15 +570,15 @@ window.addEventListener('drop', event => {
 let running = false;
 let paused = false;
 
-/** Gửi từng file một, tới khi hết hàng chờ, mất kết nối hoặc cần PIN lại. */
+/** Gửi từng file một, tới khi hết hàng chờ, hoặc mất kết nối. */
 async function sendAll() {
-  if (running || paused || !token || !waiting.length) return;
+  if (running || paused || !waiting.length) return;
   running = true;
   followed = null;
-  while (waiting.length && token && !paused) await sendOne(waiting.shift());
+  while (waiting.length && !paused) await sendOne(waiting.shift());
   running = false;
   schedule();
-  if (!waiting.length && !scanning && !paused && token) announce(summaryText());
+  if (!waiting.length && !scanning && !paused) announce(summaryText());
 }
 
 async function sendOne(item) {
@@ -600,26 +593,22 @@ async function sendOne(item) {
     setState(item, 'waiting');
   }
   if (answer.status === 201) return setDone(item, answer.text);
-  if (answer.status === 401) {
-    // Server từ chối trước khi lưu, dù trình duyệt có khi đã gửi hết file rồi mới đọc câu trả lời.
-    putBack(item);
-    return stopFor('session');
-  }
   if (answer.status) return setState(item, 'failed', answer.text || 'The phone couldn\'t save this file. Try again.');
 
   // Không có câu trả lời: hỏi điện thoại đã lưu file này chưa. Không hỏi được mà đã gửi hết byte thì có thể đã lưu xong.
   const allSent = item.sent >= item.size;
-  const phone = answer.phone ?? await checkPhone();
-  const saved = phone === 'ok' ? await savedName(item) : '';
+  const reachable = !answer.unreachable && await checkPhone();
+  const saved = reachable ? await savedName(item) : '';
   if (saved) return setDone(item, saved);
   if (allSent) {
     setState(item, 'failed', 'The connection was lost. This file may already be on your phone.');
-  } else if (!answer.phone && !await canRead(item.file)) {
+  } else if (!answer.unreachable && !await canRead(item.file)) {
     return setState(item, 'failed', 'This computer can\'t read the file. It may have been moved or changed.');
   }
-  if (phone !== 'ok') {
+  if (!reachable) {
     if (!allSent) putBack(item);
-    return stopFor(phone);
+    paused = true;
+    return showLost(LOST);
   }
   // File lớn bị từ chối thường chỉ hiện thành lỗi mạng; lý do hay gặp nhất là điện thoại hết chỗ.
   if (!allSent) setState(item, 'failed', 'The phone refused this file. Check that it has enough free space.');
@@ -628,12 +617,13 @@ async function sendOne(item) {
 function setDone(item, name) {
   item.file = null;
   setState(item, 'done', name && name !== item.name ? `Saved as ${name}` : '');
+  refreshSoon();
 }
 
 /** Tên file trên điện thoại nếu lần gửi trước đã lưu xong, hoặc chuỗi rỗng. Không gửi lại nội dung. */
 async function savedName(item) {
   const { status, text } = await request('GET', `${target(item.path)}&size=${item.size}`, null, CHECK_TIMEOUT_MS,
-    { 'X-Session': token, 'X-Upload-Id': item.id });
+    { ...PAGE, 'X-Upload-Id': item.id });
   return status === 200 ? text : '';
 }
 
@@ -642,16 +632,6 @@ function putBack(item) {
   item.sent = 0;
   setState(item, 'waiting');
   waiting.unshift(item);
-}
-
-/** Dừng cả hàng chờ: cần PIN lại, hoặc chờ người dùng bấm Continue. */
-function stopFor(phone) {
-  if (phone === 'session') {
-    showLogin('This connection has ended. Enter the PIN again to go on. Your list is still here.');
-  } else {
-    paused = true;
-    showLost(LOST);
-  }
 }
 
 function showLost(text) {
@@ -685,10 +665,10 @@ function upload(item) {
       clearTimeout(quiet);
       quiet = setTimeout(async () => {
         const before = progress;
-        const phone = await checkPhone();
+        const reachable = await checkPhone();
         if (settled) return;
-        if (phone === 'ok' || progress !== before) return watch();
-        finish({ status: 0, phone });
+        if (reachable || progress !== before) return watch();
+        finish({ status: 0, unreachable: true });
         xhr.abort();
       }, QUIET_MS);
     };
@@ -701,7 +681,7 @@ function upload(item) {
     };
     xhr.onloadend = () => finish({ status: xhr.status, text: xhr.responseText.trim() });
     xhr.open('PUT', target(item.path));
-    xhr.setRequestHeader('X-Session', token);
+    xhr.setRequestHeader('X-Mun-Music', PAGE['X-Mun-Music']);
     xhr.setRequestHeader('X-Upload-Id', item.id);
     watch();
     xhr.send(item.file);
@@ -712,11 +692,9 @@ function upload(item) {
 async function resume() {
   if ($('continue').disabled) return;
   $('continue').disabled = true;
-  const phone = await checkPhone();
+  const reachable = await checkPhone();
   $('continue').disabled = false;
-  if (phone === 'session') {
-    showLogin('Enter the PIN shown on your phone now. Your list is still here.');
-  } else if (phone === 'unreachable') {
+  if (!reachable) {
     showLost(`Still no answer. ${LOST}`);
     $('continue').focus();
   } else {
@@ -764,7 +742,7 @@ function announce(text) {
 function summaryText() {
   const all = count.done + count.sending + count.waiting;
   const failed = count.failed ? `, ${number(count.failed)} failed` : '';
-  if (count.sending || (count.waiting && token && !paused)) {
+  if (count.sending || (count.waiting && !paused)) {
     return `Sending ${number(Math.min(count.done + 1, all))} of ${plural(all, 'file')}${failed}`;
   }
   if (count.waiting) return `Paused, ${number(count.done)} of ${plural(all, 'file')} sent${failed}`;
@@ -802,6 +780,7 @@ function render() {
   $('total').setAttribute('aria-valuenow', percent);
   $('total').firstChild.style.transform = `scaleX(${portion})`;
   setText($('note'), [scanning ? 'Still looking through your files.' : '', skippedText(), lastAdd].filter(Boolean).join(' '));
+  setText($('tab-send'), count.sending ? `Send music, ${percent}%` : 'Send music');
   document.title = count.sending ? `${percent}% Mun Music` : 'Mun Music';
 
   const quarter = Math.floor(percent / 25);
@@ -903,18 +882,384 @@ $('only-problems').addEventListener('click', () => {
 $('scroller').addEventListener('scroll', renderRows, { passive: true });
 window.addEventListener('resize', schedule);
 
-// ---------------------------------------------------------------- Bắt đầu
+// ---------------------------------------------------------------- Nhạc và playlist trên điện thoại
 
-if (token) {
-  showDrop();
-  // Phiên cũ có thể đã hết: hỏi ngay, đừng đợi tới lúc gửi file.
-  const tested = token;
-  checkPhone().then(phone => {
-    if (phone === 'session' && token === tested) showLogin('This connection has ended. Enter the PIN again.');
-  });
-} else {
-  showLogin('');
+const SONG_HEIGHT = 60;
+const NEW = 'new';             // các "danh sách" không phải playlist: '' là mọi bài, NEW là bài mới có từ khi mở trang
+
+let songs = null;              // null khi chưa đọc được lần nào
+let songById = new Map();
+let playlists = [];
+let firstSongs = null;         // id các bài đã có lúc mở trang
+let openList = '';             // '', NEW hoặc id của playlist
+let shownRows = [];            // các dòng đang hiện: { key, song }; key là id hàng trong playlist, hoặc id bài
+let selected = new Set();      // key của các dòng được chọn
+let lastPicked = null;
+let dragged = null;            // các dòng đang được kéo
+let musicBusy = false;
+let refreshTimer = 0;
+const songNodes = new Map();
+
+const currentList = () => playlists.find(list => list.id === openList);
+const fold = text => text.normalize('NFD').replace(/\p{Mn}+/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
+const isNew = song => !firstSongs.has(song.id);
+const status = text => setText($('music-status'), text);
+
+function showView(music) {
+  $('send-view').hidden = music;
+  $('music-view').hidden = !music;
+  $('page').classList.toggle('wide', music);
+  for (const [tab, on] of [['tab-send', !music], ['tab-music', music]]) {
+    $(tab).setAttribute('aria-selected', on);
+    $(tab).tabIndex = on ? 0 : -1;
+  }
+  if (music) loadMusic(); else schedule();
 }
+
+/** Trả câu trả lời đã đọc, hoặc null và báo lỗi. Mọi câu trả lời đều kèm các playlist mới nhất. */
+async function askMusic(method, path, body = null) {
+  const { status: code, text } = await request(method, path, body, 30000, PAGE);
+  if (code !== 200) {
+    status(code ? text || 'Something went wrong on the phone. Try again.' : LOST);
+    return null;
+  }
+  const answer = JSON.parse(text);
+  playlists = answer.playlists;
+  return answer;
+}
+
+async function loadMusic() {
+  if (musicBusy) return;
+  musicBusy = true;
+  if (!songs) renderMusic();
+  const answer = await askMusic('GET', '/api/music');
+  musicBusy = false;
+  if (answer) {
+    songs = answer.songs;
+    songById = new Map(songs.map(song => [song.id, song]));
+    firstSongs ??= new Set(songById.keys());
+    for (const song of songs) song.search = fold(`${song.title} ${song.artist} ${song.album} ${song.file}`);
+    if ($('music-status').textContent === LOST) status('');
+  }
+  renderMusic();
+}
+
+/** Điện thoại cần một lúc để quét thấy file vừa nhận. */
+function refreshSoon() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(loadMusic, 2000);
+}
+
+/** Làm một thay đổi rồi vẽ lại. Hỏng thì đọc lại từ đầu, vì playlist có thể đã đổi trên điện thoại. */
+async function changeMusic(path, body, done) {
+  if (musicBusy) return null;
+  musicBusy = true;
+  const answer = await askMusic('POST', path, body);
+  musicBusy = false;
+  if (answer) {
+    status(done);
+    renderMusic();
+  } else {
+    const problem = $('music-status').textContent;
+    if (problem !== LOST) await loadMusic();
+    status(problem);
+  }
+  return answer;
+}
+
+/** Bài đã có trong playlist thì không thêm lần nữa. */
+async function addSongs(id, ids) {
+  const list = playlists.find(one => one.id === id);
+  if (!list) return;
+  const there = new Set(list.entries.map(([, song]) => song));
+  const fresh = [...new Set(ids)].filter(song => !there.has(song));
+  const repeated = new Set(ids).size - fresh.length;
+  const already = repeated ? `${plural(repeated, 'song was', 'songs were')} already there.` : '';
+  if (!fresh.length) return status(`${already} Nothing was added to ${list.name}.`);
+  if (await changeMusic(`/api/playlists/add?id=${id}`, fresh.join('\n'), `Added ${plural(fresh.length, 'song')} to ${list.name}. ${already}`)) {
+    selected.clear();
+    renderMusic();
+  }
+}
+
+const selectedSongs = () => shownRows.filter(row => selected.has(row.key)).map(row => row.song.id);
+
+let idsForNewList = [];
+
+function askName(ids) {
+  idsForNewList = ids;
+  $('name').value = '';
+  $('naming').showModal();
+}
+
+async function createList() {
+  const name = $('name').value.trim();
+  if (!name) return $('name').focus();
+  $('naming').close();
+  const answer = await changeMusic('/api/playlists', name, `Created ${name}.`);
+  if (!answer) return;
+  if (idsForNewList.length) await addSongs(answer.created, idsForNewList);
+  else openPlaylist(answer.created);
+}
+
+function openPlaylist(id) {
+  openList = id;
+  selected.clear();
+  lastPicked = null;
+  $('search').value = '';
+  $('songs-scroller').scrollTop = 0;
+  status('');
+  renderMusic();
+}
+
+function moveRow(row, to) {
+  changeMusic(`/api/playlists/move?id=${openList}&row=${row.key}&to=${to}`, null, `Moved ${row.song.title}.`);
+}
+
+function pick(row, range) {
+  const from = range && lastPicked !== null ? shownRows.findIndex(({ key }) => key === lastPicked) : -1;
+  const at = shownRows.indexOf(row);
+  if (from >= 0) {
+    for (const { key } of shownRows.slice(Math.min(from, at), Math.max(from, at) + 1)) selected.add(key);
+  } else if (!selected.delete(row.key)) {
+    selected.add(row.key);
+  }
+  lastPicked = row.key;
+  renderMusic();
+}
+
+function renderMusic() {
+  if (openList !== '' && openList !== NEW && !currentList()) openList = '';
+  const list = currentList();
+  const fresh = songs?.filter(isNew) ?? [];
+  if (openList === NEW && !fresh.length) openList = '';
+  const all = list
+    ? list.entries.map(([key, id]) => ({ key, song: songById.get(id) })).filter(row => row.song)
+    : (openList === NEW ? fresh : songs ?? []).map(song => ({ key: song.id, song }));
+  const words = fold($('search').value).split(/\s+/).filter(Boolean);
+  shownRows = words.length ? all.filter(({ song }) => words.every(word => song.search.includes(word))) : all;
+  // Chỉ giữ lựa chọn đang thấy, để không thêm hay bỏ nhầm bài đã bị lọc mất.
+  const keys = new Set(shownRows.map(row => row.key));
+  selected = new Set([...selected].filter(key => keys.has(key)));
+
+  renderLists(fresh.length);
+  const any = selected.size > 0;
+  setText($('selected'), any ? `${number(selected.size)} selected` : plural(shownRows.length, 'song'));
+  $('select-all').checked = any && selected.size === shownRows.length;
+  $('select-all').indeterminate = any && selected.size < shownRows.length;
+  $('select-all').disabled = !shownRows.length;
+  $('add-to').hidden = !any;
+  $('remove').hidden = !any || !list;
+  $('refresh').hidden = any;
+
+  const message = !songs ? (musicBusy ? 'Reading the music on your phone' : 'Couldn\'t read the music on your phone. Choose Refresh to try again.')
+    : shownRows.length ? ''
+    : words.length ? 'No songs match your search'
+    : list ? 'No songs in this playlist. Select songs in All songs, then add them here.'
+    : 'No music on your phone yet. Send some first.';
+  setText($('songs-message'), message);
+  $('songs-message').hidden = !message;
+  $('songs-scroller').hidden = !!message;
+  renderSongs();
+}
+
+function renderLists(newCount) {
+  const entries = [{ id: '', name: 'All songs', size: songs?.length ?? 0 }];
+  if (newCount) entries.push({ id: NEW, name: 'Just added', size: newCount });
+  for (const { id, name, entries: rows } of playlists) entries.push({ id, name, size: rows.length });
+  // Giữ nguyên nút cũ khi có thể, để không mất focus.
+  while ($('lists').children.length > entries.length) $('lists').lastChild.remove();
+  entries.forEach(({ id, name, size: total }, i) => {
+    let button = $('lists').children[i]?.firstChild;
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.append(document.createElement('span'), document.createElement('span'));
+      const item = document.createElement('li');
+      item.append(button);
+      $('lists').append(item);
+    }
+    button.listId = id;
+    button.title = name;
+    setText(button.children[0], name);
+    setText(button.children[1], number(total));
+    button.setAttribute('aria-current', id === openList);
+  });
+
+  const choices = ['Add to playlist', ...playlists.map(({ name }) => name), 'New playlist…'];
+  const values = ['', ...playlists.map(({ id }) => String(id)), NEW];
+  if ([...$('add-to').options].map(o => o.value + o.text).join('\n') !== values.map((v, i) => v + choices[i]).join('\n')) {
+    $('add-to').replaceChildren(...choices.map((text, i) => new Option(text, values[i])));
+  }
+  $('add-to').value = '';
+}
+
+/** Như danh sách gửi: chỉ tạo các dòng đang thấy. */
+function renderSongs() {
+  const scroller = $('songs-scroller');
+  $('songs').style.height = `${shownRows.length * SONG_HEIGHT}px`;
+  const first = Math.max(0, Math.floor(scroller.scrollTop / SONG_HEIGHT) - 4);
+  const last = Math.min(shownRows.length, Math.ceil((scroller.scrollTop + scroller.clientHeight) / SONG_HEIGHT) + 4);
+  const visible = new Map(shownRows.slice(first, last).map(row => [row.key, row]));
+  for (const [key, node] of songNodes) {
+    // Bỏ dòng đang bị kéo thì trình duyệt hủy luôn việc kéo.
+    if (visible.get(key)?.song === node.row.song || dragged?.includes(node.row)) continue;
+    node.remove();
+    songNodes.delete(key);
+  }
+  const canMove = !!currentList() && shownRows.length === currentList().entries.length;
+  let position = first;
+  for (const [key, row] of visible) {
+    let node = songNodes.get(key);
+    if (!node) songNodes.set(key, node = createSong(row.song));
+    node.row = row;
+    node.position = position;
+    const place = $('songs').children[position - first] ?? null;
+    if (place !== node) $('songs').insertBefore(node, place);
+    node.style.transform = `translateY(${position * SONG_HEIGHT}px)`;
+    node.classList.toggle('selected', selected.has(key));
+    node.querySelector('input').checked = selected.has(key);
+    const [up, down] = node.querySelectorAll('.move');
+    up.hidden = down.hidden = !canMove;
+    up.disabled = position === 0;
+    down.disabled = position === shownRows.length - 1;
+    node.setAttribute('aria-posinset', ++position);
+    node.setAttribute('aria-setsize', shownRows.length);
+  }
+}
+
+function createSong(song) {
+  const node = document.createElement('li');
+  node.draggable = true;
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.setAttribute('aria-label', `Select ${song.title}`);
+  const words = document.createElement('div');
+  words.className = 'words';
+  words.append(document.createElement('span'), document.createElement('span'));
+  // Thẻ nhạc do người khác ghi: chỉ đưa vào bằng textContent.
+  words.children[0].textContent = song.title;
+  words.children[1].textContent = song.artist;
+  words.title = song.folder + song.file;
+  const time = document.createElement('span');
+  time.className = 'time';
+  const seconds = Math.round(song.ms / 1000);
+  time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  node.append(box, words, time);
+  for (const [text, label, by] of [['↑', 'up', -1], ['↓', 'down', 1]]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'move';
+    button.textContent = text;
+    button.by = by;
+    button.setAttribute('aria-label', `Move ${song.title} ${label}`);
+    node.append(button);
+  }
+  return node;
+}
+
+$('tab-send').addEventListener('click', () => showView(false));
+$('tab-music').addEventListener('click', () => showView(true));
+$('tabs').addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const other = $('music-view').hidden ? 'tab-music' : 'tab-send';
+  $(other).click();
+  $(other).focus();
+});
+$('refresh').addEventListener('click', () => { status(''); loadMusic(); });
+$('search').addEventListener('input', () => { $('songs-scroller').scrollTop = 0; renderMusic(); });
+$('select-all').addEventListener('change', () => {
+  selected = new Set($('select-all').checked ? shownRows.map(row => row.key) : []);
+  renderMusic();
+});
+$('lists').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button) openPlaylist(button.listId);
+});
+$('songs').addEventListener('click', event => {
+  const node = event.target.closest('li');
+  if (!node) return;
+  const move = event.target.closest('.move');
+  if (move) moveRow(node.row, node.position + move.by); else pick(node.row, event.shiftKey);
+});
+$('songs-scroller').addEventListener('scroll', renderSongs, { passive: true });
+window.addEventListener('resize', () => { if (!$('music-view').hidden) renderSongs(); });
+
+$('add-to').addEventListener('change', () => {
+  const choice = $('add-to').value;
+  $('add-to').value = '';
+  if (choice === NEW) askName(selectedSongs()); else if (choice) addSongs(Number(choice), selectedSongs());
+});
+$('remove').addEventListener('click', () => {
+  const keys = [...selected];
+  changeMusic(`/api/playlists/remove?id=${openList}`, keys.join('\n'), `Removed ${plural(keys.length, 'song')} from ${currentList().name}. The files stay on your phone.`);
+});
+$('new-list').addEventListener('click', () => askName([]));
+$('name-cancel').addEventListener('click', () => $('naming').close());
+$('name-ok').addEventListener('click', createList);
+$('name').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) createList();
+});
+
+// Kéo bài thả vào playlist bên trái, hoặc lên xuống trong playlist đang mở.
+let dropMark = null;
+
+function mark(node, name) {
+  if (dropMark?.node === node && dropMark?.name === name) return;
+  dropMark?.node.classList.remove(dropMark.name);
+  dropMark = node && { node, name };
+  node?.classList.add(name);
+}
+
+$('songs').addEventListener('dragstart', event => {
+  const { row } = event.target.closest('li');
+  dragged = selected.has(row.key) ? shownRows.filter(({ key }) => selected.has(key)) : [row];
+  event.dataTransfer.effectAllowed = 'copyMove';
+  event.dataTransfer.setData('text/plain', dragged.map(({ song }) => song.title).join('\n'));
+});
+$('songs').addEventListener('dragend', () => {
+  dragged = null;
+  mark(null);
+  renderSongs();
+});
+$('lists').addEventListener('dragover', event => {
+  const button = event.target.closest('button');
+  const target = dragged && typeof button?.listId === 'number' && button.listId !== openList ? button : null;
+  mark(target, 'over');
+  if (!target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+});
+$('lists').addEventListener('drop', event => {
+  const button = event.target.closest('button');
+  if (!dragged || typeof button?.listId !== 'number') return;
+  event.preventDefault();
+  addSongs(button.listId, dragged.map(({ song }) => song.id));
+});
+$('songs').addEventListener('dragover', event => {
+  const node = event.target.closest('li');
+  // Chỉ dời từng bài, và không dời khi đang lọc: vị trí nhìn thấy khi đó không phải vị trí thật.
+  const canMove = node && dragged?.length === 1 && currentList()?.entries.length === shownRows.length;
+  if (!canMove) return mark(null);
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  const { top } = node.getBoundingClientRect();
+  mark(node, event.clientY < top + SONG_HEIGHT / 2 ? 'before' : 'after');
+});
+$('songs').addEventListener('drop', event => {
+  if (!dragged || !dropMark) return;
+  event.preventDefault();
+  const from = shownRows.indexOf(dragged[0]);
+  const gap = dropMark.node.position + (dropMark.name === 'after' ? 1 : 0);
+  const to = gap > from ? gap - 1 : gap;
+  if (from >= 0 && to !== from) moveRow(dragged[0], to);
+});
+for (const id of ['lists', 'songs']) {
+  $(id).addEventListener('dragleave', event => { if (!$(id).contains(event.relatedTarget)) mark(null); });
+}
+
+// Đọc ngay lúc mở, để biết bài nào là mới có từ lúc này.
+loadMusic();
 })();
 </script>
 </body>

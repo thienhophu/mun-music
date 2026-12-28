@@ -31,7 +31,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[4.4 Play on Google speakers]]: phát ra loa Google, server cho loa tải nhạc, khi loa mất kết nối
    - [[4.5 Lyrics in the car]]: đổi tên bài thành câu đang hát, tab Lyrics, những gì gửi ra mạng
 5. **Gửi nhạc qua WiFi**
-   - [[5.1 Transfer server and PIN]]: server nhận file, mã PIN, làm sạch tên file, không để file dở
+   - [[5.1 Transfer server]]: server nhận file, tự tắt, playlist cho trang web, làm sạch tên file, không để file dở
    - [[5.2 Drag and drop upload page]]: trang web kéo thả, đọc thư mục lớn, báo đúng lỗi khi mất kết nối
    - [[5.3 Saving received files]]: lưu vào MediaStore, chạy nền, chọn địa chỉ WiFi, thử trên điện thoại
 6. **Phát hành**

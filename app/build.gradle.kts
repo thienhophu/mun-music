@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -44,7 +46,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Ktor ghi log qua SLF4J; app không có nơi ghi nên tắt lời nhắc của nó trong test.
-        unitTests.all { it.systemProperty("slf4j.internal.verbosity", "ERROR") }
+        unitTests.all {
+            it.systemProperty("slf4j.internal.verbosity", "ERROR")
+            // Test hỏng thì in cả câu lỗi, để đọc được ngay trong log của GitHub.
+            it.testLogging {
+                events("failed")
+                exceptionFormat = TestExceptionFormat.FULL
+            }
+        }
     }
 }
 

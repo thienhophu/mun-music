@@ -1,0 +1,17 @@
+# Mỗi tháng một pull request cho các action và một cho thư viện, để dễ xem. Workflow build kiểm tra từng cái; không tự merge.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      libraries:
+        patterns: ['*']

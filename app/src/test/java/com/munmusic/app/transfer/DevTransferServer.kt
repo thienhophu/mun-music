@@ -34,7 +34,7 @@ class DevTransferServer {
     private val music = FakeMusic(
         listOf("Trốn tìm" to "Đen Vâu", "<img src=x onerror=alert(1)>" to "Tester", "Bài \"ca\" \\ hè" to "Hà Anh Tuấn", "Có hẹn với thanh xuân" to "MONSTAR") +
             (5..3000).map { "Song $it" to "Artist ${it % 40}" },
-    )
+    ).apply { tracks = tracks.map { it.copy(album = "Album ${it.id % 12}") } }
     private var server: TransferServer? = null
     private lateinit var proxy: LossyProxy
 

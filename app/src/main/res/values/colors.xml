@@ -2,6 +2,4 @@
 <resources>
     <!-- Trùng với MunColors.Background, cho phần hệ thống vẽ trước khi Compose chạy. -->
     <color name="background">#0B0B0D</color>
-    <color name="icon_moon">#F2F2F2</color>
-    <color name="icon_note">#9A9AA0</color>
 </resources>

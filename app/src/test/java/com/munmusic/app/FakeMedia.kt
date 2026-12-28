@@ -30,6 +30,12 @@ internal class FakeMedia(@Volatile var titles: List<String> = listOf("Song A")) 
     /** Id của các bài hỏng dù có [sound]. */
     var broken = emptySet<Long>()
 
+    /** Độ dài mà MediaStore báo cho mọi bài; null thì không rõ. */
+    var durationMs: Long? = null
+
+    /** Ca sĩ của mọi bài; null thì file không có thẻ đó. */
+    var artist: String? = null
+
     fun install(context: Context) = apply {
         attachInfo(context, ProviderInfo().apply { authority = MediaStore.AUTHORITY })
         ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, this)
@@ -41,7 +47,7 @@ internal class FakeMedia(@Volatile var titles: List<String> = listOf("Song A")) 
         MatrixCursor(columns).apply {
             titles.forEachIndexed { i, title ->
                 newRow().add(Media._ID, i + 1).add(Media.TITLE, title)
-                    .add(Media.DISPLAY_NAME, "$title.mp3").add(Media.RELATIVE_PATH, "Music/")
+                    .add(Media.DISPLAY_NAME, "$title.mp3").add(Media.RELATIVE_PATH, "Music/").add(Media.DURATION, durationMs).add(Media.ARTIST, artist)
             }
         }
 

@@ -17,6 +17,9 @@ Giải nghĩa ngắn gọn. Mỗi mục có link tới bài giải thích kỹ h
 | **MediaBrowser** | Phía hỏi danh sách nhạc từ MediaSession, ví dụ Android Auto. | [[4.3 Android Auto]] |
 | **ContentProvider** | Cửa để app khác đọc dữ liệu của app qua địa chỉ `content://`. | [[4.3 Android Auto]] |
 | **Playback resumption** | Bấm phát khi hàng chờ còn trống, app tự chọn nhạc để phát. | [[4.3 Android Auto]] |
+| **LRC** | File lời bài hát có mốc thời gian trước mỗi câu. | [[4.5 Lyrics in the car]] |
+| **Metadata** | Thông tin đi kèm bài hát: tên, ca sĩ, ảnh bìa. | [[4.5 Lyrics in the car]] |
+| **LRCLIB** | Kho lời bài hát miễn phí trên mạng. | [[4.5 Lyrics in the car]] |
 | **Gradle** | Công cụ build: tải thư viện, biên dịch, chạy test, đóng gói. | [[2.1 Project setup and build]] |
 | **Gradle wrapper** | Script `gradlew` đi kèm repo, tự tải đúng phiên bản Gradle. | [[2.1 Project setup and build]] |
 | **AGP** | Android Gradle Plugin, phần giúp Gradle build được app Android. | [[2.1 Project setup and build]] |

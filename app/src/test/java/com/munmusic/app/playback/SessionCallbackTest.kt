@@ -149,8 +149,8 @@ class SessionCallbackTest {
     @Test fun browsingFromRootToASongPlaysItsList() {
         val root = browser.getLibraryRoot(null).result().value!!
         val tabs = children(root.mediaId).value!!
-        assertEquals(listOf("songs", "playlists", "favorites", "folders"), tabs.map { it.mediaId })
-        val folder = children(tabs[3].mediaId).value!!.single()
+        assertEquals(listOf("songs", "playlists", "folders", "lyrics"), tabs.map { it.mediaId })
+        val folder = children(tabs[2].mediaId).value!!.single()
         val songs = children(folder.mediaId).value!!
         assertEquals(30, songs.size)
         pick(songs[6])
@@ -218,6 +218,16 @@ class SessionCallbackTest {
         val logged = ShadowLog.getLogs().filter { "PlaybackService" == it.tag }
         assertTrue(logged.isNotEmpty())
         assertTrue(logged.none { "secret" in it.msg || "secret" in it.throwable?.toString().orEmpty() })
+    }
+
+    @Test fun touchingALyricLineChangesNothing() {
+        pick(track(3).toMediaItem())
+        waitUntil("playing") { player.isPlaying }
+        ask(MediaItem.Builder().setMediaId("lyrics/line/2").build())
+        settle()
+        assertEquals("not a failed request, so nothing to explain", emptyList<Any>(), errors.toList())
+        assertEquals(listOf(3L), queue())
+        assertTrue(player.isPlaying)
     }
 
     @Test fun withoutPermissionTheCarSaysSo() {
@@ -344,6 +354,14 @@ class SessionCallbackTest {
     private fun settle() {
         val end = System.currentTimeMillis() + 400
         waitUntil("time passed") { System.currentTimeMillis() > end }
+    }
+
+    @Test fun theLyricsButtonComesFirstAndOnlyInTheCar() {
+        player.setMediaItem(track(1).toMediaItem())
+        fun names(lyrics: Boolean?) = controlButtons(context, player, emptySet(), lyrics).map { it.displayName.toString() }
+        assertEquals(listOf("Shuffle off", "Not in favorites", "Repeat off"), names(null))
+        assertEquals(listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off"), names(false))
+        assertEquals("Lyrics on", names(true).first())
     }
 
     @Test fun shuffleAndRepeatButtonsFollowThePlayer() {

@@ -32,6 +32,9 @@ internal const val MAX_ART_PX = 512
  */
 private const val MAX_CALLERS = 12
 private const val JPEG_QUALITY = 85
+
+/** App vẽ màn hình xe. Android tự kiểm tên app gọi, nên app khác không giả được. */
+private const val ANDROID_AUTO = "com.google.android.projection.gearhead"
 private const val JPEG = "image/jpeg"
 
 /** Địa chỉ ảnh bìa của [track] mà app khác đọc được; đổi khi file đổi, để nơi nhận không giữ ảnh cũ. */
@@ -45,15 +48,18 @@ fun artUri(track: Track): Uri = Uri.Builder()
 
 /**
  * Ảnh bìa cho màn hình xe và thông báo. App nào cũng gọi được, nên chỉ nhận đúng dạng [artUri], chỉ đọc, và chỉ trả
- * ảnh bìa đã thu nhỏ của bài có trong thư viện. Mọi thứ khác là [FileNotFoundException].
+ * ảnh bìa đã thu nhỏ của bài có trong thư viện. Mọi thứ khác là [FileNotFoundException]. Địa chỉ của [LyricCovers] cũng là
+ * ảnh bìa đó, trừ khi Android Auto hỏi.
  */
 class ArtProvider internal constructor(
     private val findTrack: (suspend (Long) -> Track?)?,
     private val readCover: (suspend (Track) -> Bitmap?)?,
+    private val findLyricCover: ((Uri) -> ByteArray?)?,
+    private val caller: (() -> String?)?,
     private val waitMs: Long,
 ) : ContentProvider() {
     /** Android gọi hàm này. */
-    constructor() : this(null, null, waitMs = 8_000)
+    constructor() : this(null, null, null, null, waitMs = 8_000)
 
     private val covers by lazy { CoverLoader(requireNotNull(context).contentResolver) }
 
@@ -69,10 +75,11 @@ class ArtProvider internal constructor(
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val id = trackId(uri)
         if (mode != "r" || id == null) throw FileNotFoundException("No cover here")
+        val isCar = (caller?.invoke() ?: callingPackage) == ANDROID_AUTO
         val cover = try {
             // Từ chối ngay, không xếp hàng: người chờ nào cũng giữ một luồng nhận lệnh của cả app.
             if (callers.incrementAndGet() > MAX_CALLERS) throw FileNotFoundException("Too many covers at once")
-            runBlocking { withTimeoutOrNull(waitMs) { slots.withPermit { find(id)?.let { load(it) }?.let(::toFile) } } }
+            runBlocking { withTimeoutOrNull(waitMs) { slots.withPermit { (if (isCar) lyricCover(uri) else null) ?: find(id)?.let { load(it) }?.let { cover -> toFile { cover.writeJpeg(it) } } } } }
         } catch (e: FileNotFoundException) {
             throw e
         } catch (e: Exception) {
@@ -84,9 +91,17 @@ class ArtProvider internal constructor(
         return cover ?: throw FileNotFoundException("No cover here")
     }
 
+    private suspend fun lyricCover(uri: Uri): ParcelFileDescriptor? {
+        if (realCover(uri) == uri) return null
+        val jpeg = findLyricCover.let { if (it != null) it(uri) else app()?.lyricCovers?.find(uri) }
+        return jpeg?.let { toFile { file -> file.write(it); true } }
+    }
+
+    private suspend fun app() = (context?.applicationContext as? MunMusicApp)?.ready?.await()
+
     private suspend fun find(id: Long): Track? {
         findTrack?.let { return it(id) }
-        return (context?.applicationContext as? MunMusicApp)?.ready?.await()?.library?.awaitLoaded()?.track(id)
+        return app()?.library?.awaitLoaded()?.track(id)
     }
 
     private suspend fun load(track: Track): Bitmap? {
@@ -98,10 +113,10 @@ class ArtProvider internal constructor(
      * File tạm được xóa ngay khi vừa mở: nơi nhận vẫn đọc được tới khi đóng, còn trên máy không để lại gì. Không dùng
      * pipe vì nơi nhận không chịu đọc sẽ giữ luồng ghi mãi.
      */
-    private fun toFile(cover: Bitmap): ParcelFileDescriptor {
+    private fun toFile(write: (OutputStream) -> Boolean): ParcelFileDescriptor {
         val file = File.createTempFile("cover", null, requireNotNull(context).cacheDir)
         try {
-            file.outputStream().use { check(cover.writeJpeg(it)) }
+            file.outputStream().use { check(write(it)) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         } finally {
             file.delete()
@@ -121,9 +136,9 @@ class ArtProvider internal constructor(
         throw UnsupportedOperationException()
 }
 
-/** Id bài khi [uri] đúng dạng `track/<id>` hoặc `track/<id>/<phiên bản>`, không thừa phần nào. */
+/** Id bài khi [uri] đúng dạng `track/<id>` hoặc `track/<id>/<phiên bản>`, không thừa phần nào, có thể đứng sau `lyrics/<chữ>`. */
 private fun trackId(uri: Uri): Long? {
-    val path = uri.pathSegments
+    val path = realCover(uri).pathSegments
     if (uri.query != null || uri.fragment != null || path.size !in 2..3 || path[0] != "track") return null
     return path[1].toLongOrNull()
 }

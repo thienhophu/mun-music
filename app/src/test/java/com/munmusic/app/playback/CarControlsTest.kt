@@ -16,6 +16,7 @@ import android.service.media.MediaBrowserService
 import android.view.KeyEvent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CarSide
 import androidx.media3.session.MediaButtonReceiver
@@ -24,6 +25,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
+import androidx.media3.session.legacy.MediaBrowserCompat
 import androidx.media3.session.legacy.MediaMetadataCompat
 import androidx.media3.session.legacy.PlaybackStateCompat
 import com.munmusic.app.FakeMedia
@@ -110,25 +112,36 @@ class CarControlsTest {
         service = null
     }
 
-    /** Đặt false thì thư viện như đang quét dở. */
+    /** Làm thư viện như đang quét dở, cho tới khi đặt lại thành true. */
     @Suppress("UNCHECKED_CAST")
-    private fun libraryLoaded() = app.container.library.javaClass.getDeclaredField("_loaded")
-        .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
+    private fun holdLibrary(): MutableStateFlow<Boolean> {
+        val loaded = app.container.library.javaClass.getDeclaredField("_loaded")
+            .apply { isAccessible = true }.get(app.container.library) as MutableStateFlow<Boolean>
+        // Lúc mở đầu có hai lần quét. Lần còn dở mà xong sau thì đặt lại thành true.
+        do {
+            loaded.value = false
+            Thread.sleep(300)
+        } while (loaded.value)
+        return loaded
+    }
 
     /** Nối vào service bằng MediaBrowser của Android, dưới tên app [by]. */
-    private fun browse(service: PlaybackService, by: String, hints: Bundle? = null): PlatformBrowser? {
+    private fun caller(service: PlaybackService, by: String): Context {
         val binder = service.onBind(Intent(MediaBrowserService.SERVICE_INTERFACE).setComponent(name))
         shadowOf(app).setComponentNameAndServiceForBindService(name, binder)
         val uid = Process.myUid() + 1
         shadowOf(app.packageManager).setPackagesForUid(uid, by)
         ShadowBinder.setCallingUid(uid)
-        val caller = object : ContextWrapper(app) {
+        return object : ContextWrapper(app) {
             override fun getPackageName() = by
             override fun getApplicationContext(): Context = app
         }
+    }
+
+    private fun browse(service: PlaybackService, by: String, hints: Bundle? = null): PlatformBrowser? {
         var failed = false
         val browser = PlatformBrowser(
-            caller, name,
+            caller(service, by), name,
             object : PlatformBrowser.ConnectionCallback() {
                 override fun onConnectionFailed() {
                     failed = true
@@ -178,9 +191,15 @@ class CarControlsTest {
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         assertNotNull("in the foreground before anything is loaded", woken.foreground)
         val player = woken.session.player
+        // Đọc ngay lúc hàng chờ được đặt vào: âm thanh giả "phát" hết phần đã nạp trong chớp mắt, nên sau đó vị trí vô nghĩa.
+        var placed: Pair<String?, Long>? = null
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (placed == null && !timeline.isEmpty) placed = player.currentMediaItem?.mediaId to player.currentPosition
+            }
+        })
         waitUntil("playing the old queue") { player.playWhenReady && player.mediaItemCount == 5 }
-        assertEquals("3", player.currentMediaItem?.mediaId)
-        assertEquals(61_000, player.currentPosition)
+        assertEquals("3" to 61_000L, placed)
         settle()
         assertFalse(shadowOf(woken).isStoppedBySelf)
     }
@@ -253,8 +272,7 @@ class CarControlsTest {
 
     @Test fun aSlowLibraryKeepsTheServiceInTheForeground() {
         leaveASavedQueue()
-        val gate = libraryLoaded()
-        gate.value = false
+        val gate = holdLibrary()
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         settle()
         assertNotNull(woken.foreground)
@@ -294,8 +312,7 @@ class CarControlsTest {
 
     @Test fun aSlowLibraryKeepsTheForegroundUntilPlayback() {
         leaveASavedQueue(Player.REPEAT_MODE_ALL)
-        val gate = libraryLoaded()
-        gate.value = false
+        val gate = holdLibrary()
         val woken = pressWithNothingRunning(KeyEvent.KEYCODE_MEDIA_PLAY)!!
         val end = System.currentTimeMillis() + 1_500
         woken.staysInForegroundUntil("time passed") { System.currentTimeMillis() > end }
@@ -391,7 +408,7 @@ class CarControlsTest {
         settle()
         assertFalse(service.session.player.playWhenReady)
         assertNull("no foreground service without playback", service.foreground)
-        assertEquals(listOf("Songs", "Playlists", "Favorites", "Folders"), browser.children(browser.root).map { it.description.title })
+        assertEquals(listOf("Songs", "Playlists", "Folders", "Lyrics"), browser.children(browser.root).map { it.description.title })
 
         car.play()
         waitUntil("playing") { service.session.player.playWhenReady }
@@ -490,5 +507,110 @@ class CarControlsTest {
         waitUntil("removed in the app") { "Not in favorites" in car.buttons }
         car.press("Shuffle off")
         waitUntil("other buttons still work") { car.buttons.first() == "Shuffle on" }
+    }
+
+    /** Đang nối xe, dừng ở câu "A" của Song 1; bài đó đã có lyric trong máy nên không hỏi mạng. */
+    private fun inCarWithLyrics(): Triple<FakeCar, PlaybackService, CarSide> {
+        media.durationMs = 180_000
+        media.artist = "Artist"
+        app.container.library.refresh()
+        val index = app.container.library.index
+        waitUntil("lengths") { index.value.tracks.all { it.durationMs > 0 } }
+        val songs = index.value.tracks.sortedBy { it.id }
+        songs.forEach { app.container.lyrics.save(it, if (it.id == 1L) "[00:10]A\n[00:14]B" else null) }
+        val phone = FakeCar(app).apply { connected = true }
+        val service = start()
+        val car = service.car()
+        service.session.player.run {
+            setMediaItems(songs.map { it.toMediaItem() })
+            prepare()
+            waitUntil("open") { isCurrentMediaItemSeekable }
+            seekTo(10_000)
+        }
+        return Triple(phone, service, car)
+    }
+
+    /** Xe mở danh sách [id]; trả về việc đóng nó. Chỉ MediaBrowserCompat mới cho Media3 biết một danh sách đang được mở. */
+    private fun open(service: PlaybackService, id: String, onRows: (List<String>) -> Unit = {}): () -> Unit {
+        val browser = MediaBrowserCompat(caller(service, AUTO), name, MediaBrowserCompat.ConnectionCallback(), null)
+        browser.connect()
+        waitUntil("connected") { browser.isConnected }
+        val rows = object : MediaBrowserCompat.SubscriptionCallback() {
+            override fun onChildrenLoaded(parentId: String?, children: List<MediaBrowserCompat.MediaItem>?, options: Bundle?) =
+                onRows(children.orEmpty().map { it.description.title.toString() })
+        }
+        browser.subscribe(id, Bundle.EMPTY, rows)
+        return {
+            browser.unsubscribe(id, rows)
+            browser.disconnect()
+        }
+    }
+
+    private val CarSide.showsLyricCover get() = "/lyrics/" in metadata?.getString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI).orEmpty()
+
+    private val CarSide.lines
+        get() = metadata?.run { getString(MediaMetadataCompat.METADATA_KEY_TITLE) to getString(MediaMetadataCompat.METADATA_KEY_ARTIST) }
+
+    @Test fun theSmallCardGetsLyricsInTheCoverAndTheOpenAppInTheTitle() {
+        val (_, service, car) = inCarWithLyrics()
+        open(service, "root")
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the small card") { car.showsLyricCover }
+        assertEquals("Song 1", car.lines?.first)
+        val close = open(service, "songs")
+        waitUntil("the open app") { car.lines == "A" to "B" && !car.showsLyricCover }
+        close()
+        waitUntil("the small card again") { car.showsLyricCover && car.lines?.first == "Song 1" }
+    }
+
+    @Test fun theLyricsButtonSwapsTheTitleInTheCar() {
+        val (_, service, car) = inCarWithLyrics()
+        open(service, "songs")
+        waitUntil("the button") { car.buttons == listOf("Lyrics off", "Not in favorites", "Shuffle off", "Repeat off") }
+        assertEquals("Song 1", car.lines?.first)
+        car.press("Lyrics off")
+        waitUntil("the line") { car.lines == "A" to "B" }
+        waitUntil("the button is on") { car.buttons.first() == "Lyrics on" }
+        car.press("Lyrics on")
+        waitUntil("the title") { car.lines?.first == "Song 1" }
+    }
+
+    @Test fun theTabNeedsTheButton() {
+        val (_, service, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        var rows = emptyList<String>()
+        val close = open(service, "lyrics") { rows = it }
+        waitUntil("how to turn them on") { rows == listOf("Turn on Lyrics in the player to see them here") }
+        settle()
+        assertEquals(1, rows.size)
+        car.press("Lyrics off")
+        waitUntil("the lines") { rows == listOf("▶\uFE0E A", "\u2003 B") }
+        close()
+    }
+
+    @Test fun unpluggingTheCarRestoresThePhone() {
+        val (phone, service, car) = inCarWithLyrics()
+        open(service, "songs")
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the line") { car.lines == "A" to "B" }
+        phone.connected = false
+        waitUntil("the title") { car.lines?.first == "Song 1" }
+        waitUntil("the usual buttons") { car.buttons == listOf("Shuffle off", "Not in favorites", "Repeat off") }
+    }
+
+    @Test fun theLyricsChoiceAndTheRealTitleSurviveARestart() {
+        val (_, _, car) = inCarWithLyrics()
+        waitUntil("the button") { car.buttons.first() == "Lyrics off" }
+        car.press("Lyrics off")
+        waitUntil("the line") { car.showsLyricCover }
+        service!!.destroy()
+        val again = start()
+        val carAgain = again.car()
+        browse(again, AUTO)
+        waitUntil("the saved queue") { again.session.player.mediaItemCount == 5 }
+        assertEquals("Song 1", again.session.player.currentMediaItem!!.mediaMetadata.title)
+        waitUntil("still on") { carAgain.buttons.firstOrNull() == "Lyrics on" && carAgain.showsLyricCover }
     }
 }

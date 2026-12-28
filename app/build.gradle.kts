@@ -12,8 +12,8 @@ android {
         applicationId = "com.munmusic.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "com.munmusic.app.PlainAppRunner"
     }
 
@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.cast)
     implementation(libs.palette)
+    implementation(libs.car.app)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.coroutines.android)

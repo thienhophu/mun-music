@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
+import androidx.core.content.edit
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -24,10 +25,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -63,6 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -117,6 +121,7 @@ class PlaybackService : MediaLibraryService() {
     private var phone: ExoPlayer? = null
     private var speaker: SpeakerPlayer? = null
     private var speakerSession: SpeakerSession? = null
+    private var lyrics: CarLyrics? = null
 
     /** [com.munmusic.app.library.Track.key] của các bài yêu thích; null khi database chưa trả lời hoặc đọc không được. */
     private var favorites: Set<String>? = null
@@ -129,7 +134,6 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val container = (application as MunMusicApp).container
         val library = container.library
-        val car = CarLibrary(library::awaitLoaded, container.collection, this, library.index)
         val exo = ExoPlayer.Builder(this)
             // File AAC và MP3 không có mục lục vẫn tua được, và có tổng thời gian.
             .setMediaSourceFactory(
@@ -145,18 +149,20 @@ class PlaybackService : MediaLibraryService() {
         exo.trackSelectionParameters =
             exo.trackSelectionParameters.buildUpon().setAudioOffloadPreferences(offloadPreferences()).build()
         val speaker = SpeakerPlayer(exo)
-        val player = QueuePlayer(speaker, exo)
+        val queuePlayer = QueuePlayer(speaker, exo)
+        // Ngoài cùng, để chỉ phiên nhạc thấy lyric; hàng chờ và bản lưu của nó luôn giữ tên thật.
+        val player = LyricPlayer(queuePlayer)
         phone = exo
         this.speaker = speaker
         waitForSpeakers()
 
-        val skipper = BadTrackSkipper(player, limit = { if (speaker.isCasting) SPEAKER_SKIPS else Int.MAX_VALUE }) { title, skipped ->
+        val skipper = BadTrackSkipper(queuePlayer, limit = { if (speaker.isCasting) SPEAKER_SKIPS else Int.MAX_VALUE }) { title, skipped ->
             val text = getString(if (skipped) R.string.track_skipped else R.string.track_failed, title)
             say(text)
             // Để xe cũng thấy. Chờ sang bài kế xong đã: khi trình phát còn lỗi thì Media3 chỉ gửi lỗi của trình phát.
             if (skipped) Handler(Looper.getMainLooper()).post { session?.sendError(SessionError(SessionError.ERROR_IO, text)) }
         }
-        player.addListener(skipper)
+        queuePlayer.addListener(skipper)
         speaker.onAudible = skipper::onTrackAudible
         exo.addAudioOffloadListener(skipper.offloadListener())
         exo.addAnalyticsListener(
@@ -168,8 +174,19 @@ class PlaybackService : MediaLibraryService() {
             },
         )
 
-        val keeper = QueueKeeper(player, container.savedQueue, library.index, scope)
+        val keeper = QueueKeeper(queuePlayer, container.savedQueue, library.index, scope)
         queue = keeper
+
+        val settings = getSharedPreferences(CAR_SETTINGS, MODE_PRIVATE)
+        val lyrics = CarLyrics(
+            player, container.lyrics::load, carConnected(this),
+            wasOn = settings.getBoolean(LYRICS_ON, false),
+            saveOn = { settings.edit { putBoolean(LYRICS_ON, it) } },
+            container.lyricCovers::draw,
+            scope,
+        )
+        this.lyrics = lyrics
+        val car = CarLibrary(library::awaitLoaded, container.collection, this, library.index, lyrics = lyrics.screen)
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
@@ -177,7 +194,7 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .apply { setSmallIcon(R.drawable.ic_note) },
         )
-        val sessionCallback = SessionCallback(scope, car, keeper, container.collection)
+        val sessionCallback = SessionCallback(scope, car, keeper, container.collection, lyrics)
         callback = sessionCallback
         buttons = controlButtons(this, player, favorites)
         session = MediaLibrarySession.Builder(this, player, sessionCallback)
@@ -187,6 +204,7 @@ class PlaybackService : MediaLibraryService() {
                 ),
             )
             .setMediaButtonPreferences(buttons)
+            .setBitmapLoader(RealCoverLoader(CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).build())))
             .build()
         player.addListener(
             object : Player.Listener {
@@ -200,6 +218,9 @@ class PlaybackService : MediaLibraryService() {
                 favorites = it
                 showButtons(player)
             }
+        }
+        scope.launch(Dispatchers.Main) {
+            combine(lyrics.inCar, lyrics.isOn, ::Pair).collect { showButtons(player) }
         }
     }
 
@@ -229,7 +250,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Mỗi lần gửi là cả thông báo và màn hình xe vẽ lại, nên chỉ gửi khi có gì đổi. */
     private fun showButtons(player: Player) {
-        val now = controlButtons(this, player, favorites)
+        val now = controlButtons(this, player, favorites, lyrics?.run { isOn.value.takeIf { inCar.value } })
         if (now == buttons) return
         buttons = now
         session?.setMediaButtonPreferences(now)
@@ -321,6 +342,7 @@ class PlaybackService : MediaLibraryService() {
         callback = null
         speakerSession?.close()
         speakerSession = null
+        lyrics = null
         speaker = null
         phone = null
         scope.cancel()
@@ -351,20 +373,26 @@ private val BUTTON_EVENTS = intArrayOf(
     Player.EVENT_TIMELINE_CHANGED,
 )
 
+private const val CAR_SETTINGS = "car"
+private const val LYRICS_ON = "lyrics"
+
+private const val LYRICS = "com.munmusic.app.LYRICS"
 private const val SHUFFLE = "com.munmusic.app.SHUFFLE"
 private const val REPEAT = "com.munmusic.app.REPEAT"
 private const val FAVORITE = "com.munmusic.app.FAVORITE"
 
 /** Lệnh riêng, không dùng lệnh có sẵn của trình phát: màn hình xe chỉ hiện nút mang lệnh riêng. */
-private val BUTTON_COMMANDS = listOf(SHUFFLE, FAVORITE, REPEAT).associateWith { SessionCommand(it, Bundle.EMPTY) }
+private val BUTTON_COMMANDS = listOf(LYRICS, SHUFFLE, FAVORITE, REPEAT).associateWith { SessionCommand(it, Bundle.EMPTY) }
 
 /**
  * Nút trên xe và trong thông báo, vẽ theo trạng thái lúc này của [player]. Thông báo của Android 13 trở lên chỉ có chỗ cho
  * hai nút đầu; trên xe các nút sau có thể nằm trong menu. Không có trái tim khi [favorites] là null: nút phải nói đúng sự thật.
+ * [lyrics] null khi không nối xe: không có nút Lyrics.
  */
 @OptIn(UnstableApi::class)
-internal fun controlButtons(context: Context, player: Player, favorites: Set<String>?): List<CommandButton> {
-    fun button(command: String, icon: Int, name: Int, slot: Int) = CommandButton.Builder(icon)
+internal fun controlButtons(context: Context, player: Player, favorites: Set<String>?, lyrics: Boolean? = null): List<CommandButton> {
+    fun button(command: String, icon: Int, name: Int, slot: Int, drawable: Int? = null) = CommandButton.Builder(icon)
+        .apply { drawable?.let(::setCustomIconResId) }
         .setSessionCommand(BUTTON_COMMANDS.getValue(command))
         .setDisplayName(context.getString(name))
         .setSlots(slot, CommandButton.SLOT_OVERFLOW)
@@ -386,10 +414,18 @@ internal fun controlButtons(context: Context, player: Player, favorites: Set<Str
     } else {
         CommandButton.ICON_HEART_UNFILLED to R.string.favorite_off
     }
+    val heart = current?.takeIf { favorites != null }
+        ?.let { button(FAVORITE, favorite.first, favorite.second, CommandButton.SLOT_FORWARD_SECONDARY) }
+    val loop = button(REPEAT, repeat.first, repeat.second, CommandButton.SLOT_OVERFLOW)
+    if (lyrics == null) {
+        return listOfNotNull(button(SHUFFLE, shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY), heart, loop)
+    }
+    val (drawable, name) = if (lyrics) R.drawable.ic_lyrics to R.string.lyrics_on else R.drawable.ic_lyrics_off to R.string.lyrics_off
     return listOfNotNull(
-        button(SHUFFLE, shuffle.first, shuffle.second, CommandButton.SLOT_BACK_SECONDARY),
-        current?.takeIf { favorites != null }?.let { button(FAVORITE, favorite.first, favorite.second, CommandButton.SLOT_FORWARD_SECONDARY) },
-        button(REPEAT, repeat.first, repeat.second, CommandButton.SLOT_OVERFLOW),
+        button(LYRICS, CommandButton.ICON_UNDEFINED, name, CommandButton.SLOT_BACK_SECONDARY, drawable),
+        heart,
+        button(SHUFFLE, shuffle.first, shuffle.second, CommandButton.SLOT_OVERFLOW),
+        loop,
     )
 }
 
@@ -400,6 +436,7 @@ internal class SessionCallback(
     private val car: CarLibrary,
     private val queue: QueueKeeper,
     private val collection: CollectionRepository,
+    private val lyrics: CarLyrics? = null,
     private val sendError: (MediaSession, ControllerInfo, SessionError) -> Unit = MediaSession::sendError,
 ) : MediaLibrarySession.Callback {
 
@@ -459,6 +496,7 @@ internal class SessionCallback(
         when (customCommand.customAction) {
             SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
             REPEAT -> player.repeatMode = nextRepeatMode(player.repeatMode)
+            LYRICS -> lyrics?.toggle()
             FAVORITE -> return toggleFavorite(session, controller)
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
@@ -554,8 +592,18 @@ internal class SessionCallback(
         parentId: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> {
+        if (parentId != ROOT && isAndroidAuto(session, browser)) lyrics?.listOpened(parentId)
         watch(session, parentId)
         return super.onSubscribe(session, browser, parentId, params)
+    }
+
+    override fun onUnsubscribe(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+    ): ListenableFuture<LibraryResult<Void>> {
+        if (isAndroidAuto(session, browser)) lyrics?.listClosed(parentId)
+        return super.onUnsubscribe(session, browser, parentId)
     }
 
     /**
@@ -598,6 +646,8 @@ internal class SessionCallback(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
         val only = mediaItems.singleOrNull()
+        // Chạm một câu trong tab Lyrics: không đổi gì, và không phải lỗi để báo cho người lái.
+        if (only != null && isLyricLine(only.mediaId)) throw UnsupportedOperationException("A lyric line")
         val query = only?.requestMetadata?.searchQuery
         val picked = when {
             only == null || only.mediaId.toLongOrNull() != null -> null

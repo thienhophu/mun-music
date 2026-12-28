@@ -13,6 +13,7 @@ import com.munmusic.app.library.Track
 private const val ALBUM_ID = "albumId"
 private const val RELATIVE_PATH = "relativePath"
 private const val DISPLAY_NAME = "displayName"
+private const val FILE_VERSION = "fileVersion"
 
 /** Item mang đủ thông tin của bài, để hàng chờ vẫn hiện đúng khi bài đã biến khỏi thư viện. */
 @OptIn(UnstableApi::class)
@@ -39,6 +40,7 @@ internal fun Track.toMediaItem(): MediaItem {
                         putLong(ALBUM_ID, albumId)
                         putString(RELATIVE_PATH, relativePath)
                         putString(DISPLAY_NAME, displayName)
+                        putString(FILE_VERSION, fileVersion)
                     },
                 )
                 .build(),
@@ -61,6 +63,7 @@ internal fun MediaItem.toTrack(): Track {
         durationMs = mediaMetadata.durationMs ?: 0,
         relativePath = extras.getString(RELATIVE_PATH).orEmpty(),
         displayName = extras.getString(DISPLAY_NAME).orEmpty(),
+        fileVersion = extras.getString(FILE_VERSION).orEmpty(),
     )
 }
 

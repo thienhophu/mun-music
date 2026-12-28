@@ -9,7 +9,9 @@ App Android nghe nhạc offline. Nhạc được gửi từ máy tính vào đi�
 
 ## Cài đặt
 
-Cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại (Tùy chọn cho nhà phát triển), cắm cáp, và bấm cho phép khi điện thoại hỏi "Cho phép gỡ lỗi USB?". Rồi chạy trong thư mục project:
+**Tải bản có sẵn:** mở trang [Releases](https://github.com/thienhophu/mun-music/releases/latest) trên điện thoại, tải file `.apk` và chạm vào nó. Android sẽ hỏi có cho trình duyệt cài app không; cho phép rồi cài. Bản mới cài đè lên bản cũ, playlist và yêu thích được giữ nguyên.
+
+**Tự build:** cần JDK 21 và Android SDK trên máy tính, xem [hướng dẫn cài công cụ](knowledge/02%20-%20Foundations/2.1%20Project%20setup%20and%20build.md). Bật gỡ lỗi USB trên điện thoại (Tùy chọn cho nhà phát triển), cắm cáp, và bấm cho phép khi điện thoại hỏi "Cho phép gỡ lỗi USB?". Rồi chạy trong thư mục project:
 
 ```powershell
 .\gradlew.bat :app:assembleRelease
@@ -54,6 +56,11 @@ App không cài từ Play Store nên phải cho phép một lần:
 4. Mở Mun Music trên điện thoại một lần và cho phép đọc nhạc.
 5. Vẫn không thấy trên xe thì vào "Tùy chỉnh trình chạy" (Customize launcher), đánh dấu Mun Music.
 
+**Lời bài hát trên xe:** mở player lớn trên xe và bấm nút Lyrics. Tên bài và ca sĩ đổi thành câu đang hát. Khi chia màn hình với bản đồ, lyric nằm trong ảnh bìa của thẻ nhạc. Tab `Lyrics` hiện thêm vài câu kế tiếp.
+
+- Khi đang nối xe và nút Lyrics đang bật, app gửi **tên bài và ca sĩ** của bài đang phát tới [LRCLIB](https://lrclib.net) để tìm lời. Tắt nút thì không gửi gì.
+- Lời đã tải được lưu trên máy, lần sau không cần mạng. Không phải bài nào cũng có lời.
+
 ## Kết quả đo
 
 Đo ngày 2026-12-27 trên Pixel 7, Android 16, bản release, trừ chỗ ghi khác.
@@ -92,7 +99,7 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 - **Nhận nhạc không tự tắt.** Quên tắt thì điện thoại không ngủ được và tốn pin.
 - **Đường truyền là HTTP, không mã hóa.** Chỉ dùng trên WiFi tin cậy, không dùng WiFi quán cà phê.
-- **Bản release ký bằng khóa debug của máy tính đã build.** Build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
+- **Bản release ký bằng khóa debug của một máy tính.** GitHub dùng cùng khóa đó khi build theo tag. Tự build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
 - **Hàng chờ rất dài làm app khựng.** Mở một danh sách 5000 bài thì app giật khoảng 6 giây, có lúc đứng gần 3 giây; mỗi lần sang bài cũng có thể khựng. Vài trăm bài thì ít hơn nhiều (chưa đo).
 - **Danh sách dài trên xe bị cắt** ở khoảng 150 đến 350 bài và có dòng `Showing the first ... of ...`. Tìm kiếm, thư mục và hàng chờ vẫn tới được mọi bài.
 - **Chip âm thanh chỉ giải mã giúp một số file.** Trên Pixel 7: M4A và MP3 không ghi phần đệm. MP3 có ghi phần đệm (thường gặp, do LAME tạo), AAC rời, FLAC, WAV, Opus phát theo cách thường: nghe vẫn bình thường, chỉ không tiết kiệm pin thêm.
@@ -101,13 +108,15 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 ## Cho người sửa code
 
-Bốn script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
+Sáu script trong `scripts/`, in tóm tắt PASS hoặc FAIL, log đầy đủ ở `build/test-logs/`:
 
 | Script | Làm gì |
 |---|---|
 | `check.ps1` | test, lint, build; không cần điện thoại |
+| `release.ps1` | kiểm tra trước khi ra version mới; thêm `-Publish` để đẩy tag, GitHub tự build và đưa APK lên |
 | `phone-test.ps1` | test trên điện thoại bằng bản debug, rồi cài lại bản release; thêm `-Speed` để đo tốc độ |
 | `phone-perf.ps1` | đo khởi động, cuộn, bộ nhớ; thêm `-Playback` hoặc `-ScreenOff` để xem audio offload |
+| `lyric-song.ps1` | phát một bài đã biết là có lyric, để thử lyric trên xe; `-Add` để thêm bài |
 | `car-test.ps1` | mở xe giả lập Desktop Head Unit; `-Keys` thử các nút điều khiển, có phát ra tiếng; `-Sessions` xem app nào đang giữ nút |
 
 ```powershell

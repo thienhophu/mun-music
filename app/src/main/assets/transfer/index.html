@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Mun Music</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317171a'/%3E%3Cpath d='M16 7v15M9 15l7 7 7-7' fill='none' stroke='%23f2f2f2' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='20 20 200 200'%3E%3ClinearGradient id='f' x2='.85' y2='1'%3E%3Cstop stop-color='%23FFE19A'/%3E%3Cstop offset='.52' stop-color='%23FF983F'/%3E%3Cstop offset='1' stop-color='%23FF522F'/%3E%3C/linearGradient%3E%3Ccircle cx='120' cy='120' r='92' fill='url(%23f)'/%3E%3Cpath d='M32 122h34l18-24 22 50 26-80 24 72 20-36 14 18h18' fill='none' stroke='%23191520' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root {
   --background: #0B0B0D;
@@ -17,7 +17,8 @@
   --text-secondary: #9A9AA0;
   --accent: #E8A23D; /* chỉ cho trạng thái đang chạy và tiến độ */
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-color: var(--line) transparent; }
+html { scrollbar-gutter: stable; }
 [hidden] { display: none !important; }
 body {
   margin: 0;
@@ -25,9 +26,22 @@ body {
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.page { max-width: 808px; margin: 0 auto; padding: 32px 24px 24px; }
+/* Cao đúng bằng cửa sổ, chỉ danh sách bên trong cuộn. Cửa sổ quá thấp thì cả trang mới cuộn. */
+.page {
+  display: flex;
+  flex-direction: column;
+  max-width: 1080px;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 560px;
+  margin: 0 auto;
+  padding: 24px;
+}
+header { display: flex; align-items: center; gap: 32px; margin-bottom: 24px; }
+#send-view, #music-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 h1, h2, p, ul { margin: 0; padding: 0; }
-h1 { font-size: 18px; font-weight: 600; margin-bottom: 24px; }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; white-space: nowrap; }
+h1 svg { width: 40px; height: 35px; }
 h2 { font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
 .secondary { color: var(--text-secondary); }
 
@@ -49,7 +63,7 @@ button:hover { background: #3A3A42; }
 button.main { background: var(--text); color: var(--background); }
 button.main:hover { background: #FFFFFF; }
 button:disabled, button.main:disabled { background: var(--raised); color: var(--text-secondary); cursor: default; }
-button.small { min-height: 40px; padding: 0 18px; font-size: 14px; }
+button.small { min-height: 44px; padding: 0 18px; font-size: 14px; }
 button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .stage {
@@ -64,7 +78,17 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
   background: var(--surface);
   text-align: center;
 }
-.has-files .stage { min-height: 236px; padding: 24px; }
+/* Đã có file thì vùng thả thu thành một dải, nhường chỗ cho danh sách. */
+.has-files .stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 24px;
+  min-height: 0;
+  padding: 24px 28px;
+  text-align: left;
+}
+.has-files #drop h2 { font-size: 20px; }
+.has-files #drop .actions { grid-area: 1 / 2 / 3; margin: 0; align-self: center; }
 #drop { border: 2px dashed var(--line); transition: border-color .15s, background-color .15s; }
 #drop.over { border: 2px solid var(--accent); background: #1F1C19; }
 #drop svg { width: 56px; height: 56px; margin-bottom: 4px; }
@@ -72,16 +96,17 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .has-files #drop svg { display: none; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 16px; }
 
-/* Hai màn hình: gửi nhạc, và nhạc đang có trên điện thoại. */
-#tabs { display: flex; gap: 8px; margin-bottom: 20px; }
-#tabs button { font-variant-numeric: tabular-nums; background: none; color: var(--text-secondary); }
+#tabs { display: flex; gap: 4px; }
+#tabs button { padding: 0 20px; background: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#tabs button:hover { color: var(--text); }
 #tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
-.page.wide { max-width: 1120px; }
 
-#music { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
-#lists { list-style: none; margin: 0 0 12px; max-height: calc(100vh - 220px); overflow-y: auto; }
+#music { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 32px; }
+#music nav, #music section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+#lists { flex: 0 1 auto; min-height: 0; margin: 0 0 12px; overflow-y: auto; list-style: none; }
 #lists button {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
@@ -91,16 +116,17 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
   background: none;
   font-weight: 400;
   text-align: left;
-  align-items: center;
 }
+#lists button:focus-visible { outline-offset: -2px; }
 #lists button:hover { background: var(--surface); }
 #lists button[aria-current="true"] { background: var(--raised); font-weight: 600; }
 #lists button.over { box-shadow: inset 0 0 0 2px var(--accent); }
 #lists span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#lists span:last-child { color: var(--text-secondary); font-size: 14px; font-variant-numeric: tabular-nums; }
+#lists span:last-child { color: var(--text-secondary); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+#new-list { flex: none; align-self: flex-start; }
 
 #search, #add-to, #name {
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--control-line);
   border-radius: 14px;
@@ -108,48 +134,71 @@ button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
   color: var(--text);
   font: inherit;
 }
-#search { width: 100%; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 72px; }
-.toolbar label { display: flex; align-items: center; gap: 12px; padding-left: 12px; margin-right: auto; font-variant-numeric: tabular-nums; }
-#add-to { max-width: 240px; min-height: 40px; }
+.list-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+#list-name { font-size: 24px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#search { flex: 0 0 min(320px, 45%); min-width: 0; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
+.toolbar label { display: flex; align-items: center; gap: 14px; min-height: 44px; padding-left: 12px; font-variant-numeric: tabular-nums; }
+#refresh { margin-left: auto; background: none; color: var(--text-secondary); padding: 0 12px; }
+#refresh:hover { color: var(--text); }
 input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--text); flex: none; }
-#songs-message { padding: 48px 24px; text-align: center; color: var(--text-secondary); }
-#songs-scroller { height: calc(100vh - 340px); min-height: 320px; overflow-y: auto; border-radius: 16px; background: var(--surface); }
-#songs { position: relative; list-style: none; }
+
+#songs-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; color: var(--text-secondary); }
+#songs-scroller { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-anchor: none; }
+/* Giữ Shift để chọn cả đoạn thì không được bôi đen chữ. */
+#songs { position: relative; list-style: none; user-select: none; -webkit-user-select: none; }
 #songs li {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset: 0 0 auto;
   height: 60px;
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 0 12px;
+  border-top: 1px solid var(--raised);
   cursor: pointer;
 }
-#songs li:hover { background: #1F1F23; }
+#songs li:hover { background: var(--surface); }
 #songs li.selected { background: var(--raised); }
 #songs li.before { box-shadow: inset 0 2px 0 var(--accent); }
 #songs li.after { box-shadow: inset 0 -2px 0 var(--accent); }
-#songs .words { flex: 1; min-width: 0; }
-#songs .words span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
-#songs .words span + span, #songs .time { color: var(--text-secondary); font-size: 14px; }
-#songs .time { font-variant-numeric: tabular-nums; }
-#songs .move { min-height: 40px; width: 40px; padding: 0; border-radius: 12px; background: none; }
-#songs .move:hover { background: #3A3A42; }
-#music-status { min-height: 24px; margin-top: 12px; }
+#songs li.moved { animation: moved 1.2s; }
+@keyframes moved { from { background: #4A3A22; } }
+#songs .words { flex: 3; min-width: 0; }
+#songs .words span, #songs .album { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+#songs .words span + span, #songs .album, #songs .time { color: var(--text-secondary); font-size: 14px; }
+#songs .album { flex: 2; min-width: 0; }
+#songs .time { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+#songs .steps { display: flex; }
+#songs .move { display: grid; place-items: center; width: 40px; min-height: 44px; padding: 0; border-radius: 12px; background: none; }
+#songs .move:hover:enabled { background: #3A3A42; }
+#songs .move:disabled { opacity: .35; }
+#songs .move svg { width: 18px; height: 18px; }
+
+/* Thanh ở đáy: kết quả vừa làm, và các thao tác khi đang chọn. Luôn giữ chỗ để danh sách không xô. */
+#dock { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding-top: 12px; }
+#music-status { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+#picked { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#add-to {
+  width: 190px;
+  padding-right: 40px;
+  appearance: none;
+  border-color: transparent;
+  border-radius: 22px;
+  background: var(--text) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 7 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center / 18px;
+  color: var(--background);
+  font-weight: 600;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#add-to option { background: var(--surface); color: var(--text); font-weight: 400; }
 
 dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 24px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
+dialog .actions { justify-content: flex-end; }
 #name { width: 100%; background: var(--background); }
-
-@media (max-width: 720px) {
-  #music { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  #lists { display: flex; overflow-x: auto; margin-bottom: 8px; }
-  #lists li { flex: none; max-width: 200px; }
-  #songs-scroller { height: calc(100vh - 440px); }
-}
 
 #lost {
   display: flex;
@@ -163,7 +212,8 @@ dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
 }
 #lost button { flex: none; }
 
-#files { margin-top: 28px; }
+#files { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 28px; }
+#files > * { flex: none; }
 .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 #summary { font-size: 20px; }
 #amount { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -180,13 +230,13 @@ dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
 #note { font-size: 14px; }
 #tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
-#scroller {
+#files #scroller {
+  flex: 0 1 auto;
+  min-height: 0;
   position: relative;
-  max-height: clamp(256px, 100vh - 512px, 900px);
   margin-top: 12px;
   overflow-y: auto;
   overflow-anchor: none;
-  scrollbar-color: var(--line) transparent;
 }
 #list { position: relative; list-style: none; }
 #list li {
@@ -211,29 +261,60 @@ dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+@media (max-width: 860px) { #songs .album { display: none; } }
+@media (max-width: 720px) {
+  .page { min-height: 600px; padding: 16px; }
+  header { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+  #tabs { width: 100%; }
+  #tabs button { flex: 1 1 auto; padding: 0 12px; }
+  #music { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  #music nav { flex-direction: row; align-items: center; gap: 8px; }
+  #lists { flex: 1; display: flex; gap: 4px; margin: 0; overflow: auto hidden; scrollbar-width: none; }
+  #lists li { flex: none; max-width: 200px; }
+  .list-top { flex-direction: column; align-items: stretch; gap: 12px; }
+  #list-name { font-size: 20px; }
+  #search { flex: none; }
+  #songs li { gap: 12px; padding: 0 8px; }
+  .toolbar label { padding-left: 8px; }
+  #songs .steps:not([hidden]) { margin-right: -8px; }
+  #songs li:has(.steps:not([hidden])) .time { display: none; }
+  #dock { flex-wrap: wrap; }
+  #picked { width: 100%; }
+  #picked #add-to { flex: 1; width: 0; }
+  #picked button { padding: 0 14px; }
+}
 @media (max-width: 559px) {
-  .page { padding: 20px 16px 32px; }
-  h1 { margin-bottom: 16px; }
   h2 { font-size: 24px; }
   .stage { min-height: 380px; padding: 32px 16px; border-radius: 24px; }
+  .has-files .stage { display: flex; gap: 14px; padding: 20px 16px; text-align: center; }
+  .has-files #drop p { display: none; }
+  .has-files #drop .actions { align-self: stretch; }
   .actions { width: 100%; }
   .actions button { flex: 1 1 130px; padding: 0 12px; }
-  .heading { flex-direction: column; gap: 0; }
   #lost { flex-direction: column; align-items: flex-start; }
   .detail { -webkit-line-clamp: 2; }
 }
-@media (prefers-reduced-motion: reduce) { #drop { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #drop { transition: none; } #songs li.moved { animation: none; background: var(--raised); } }
 </style>
 </head>
 <body>
 <main class="page" id="page">
-  <h1>Mun Music</h1>
-  <noscript>Turn on JavaScript to send music to your phone.</noscript>
-
+  <header>
+  <h1>
+    <svg viewBox="28 40 184 160" aria-hidden="true">
+      <linearGradient id="fire" x2=".85" y2="1"><stop stop-color="#FFE19A"/><stop offset=".52" stop-color="#FF983F"/><stop offset="1" stop-color="#FF522F"/></linearGradient>
+      <circle cx="120" cy="120" r="75" fill="url(#fire)"/>
+      <path d="M44 122h28l14-18 18 40 21-64 20 58 16-29 12 13h22" fill="none" stroke="#191520" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M34 122h12M194 122h12" stroke="#FF9A46" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    Mun Music
+  </h1>
   <div id="tabs" role="tablist" aria-label="Views">
     <button type="button" role="tab" id="tab-send" aria-controls="send-view" aria-selected="true">Send music</button>
     <button type="button" role="tab" id="tab-music" aria-controls="music-view" aria-selected="false" tabindex="-1">Music on your phone</button>
   </div>
+  </header>
+  <noscript>Turn on JavaScript to send music to your phone.</noscript>
 
   <div id="send-view" role="tabpanel" aria-labelledby="tab-send">
   <section class="stage" id="drop" aria-labelledby="drop-title">
@@ -263,6 +344,7 @@ dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
     <div class="bar" id="total" role="progressbar" aria-label="All files" aria-valuemin="0" aria-valuemax="100"><div></div></div>
     <p class="secondary" id="note"></p>
     <div id="tools">
+      <button class="main small" type="button" id="sort">Add to a playlist</button>
       <button class="small" type="button" id="retry">Retry failed files</button>
       <button class="small" type="button" id="only-problems" aria-pressed="false">Only show problems</button>
     </div>
@@ -278,16 +360,27 @@ dialog label { display: block; margin-bottom: 12px; font-weight: 600; }
         <button class="small" type="button" id="new-list">New playlist</button>
       </nav>
       <section aria-label="Songs">
-        <input type="search" id="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off" spellcheck="false">
+        <div class="list-top">
+          <h2 id="list-name"></h2>
+          <input type="search" id="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off" spellcheck="false">
+        </div>
         <div class="toolbar">
           <label><input type="checkbox" id="select-all"> <span id="selected"></span></label>
-          <select id="add-to" aria-label="Add selected songs to a playlist"></select>
-          <button class="small" type="button" id="remove">Remove from playlist</button>
           <button class="small" type="button" id="refresh">Refresh</button>
         </div>
-        <p id="songs-message"></p>
+        <div id="songs-empty">
+          <p id="songs-message"></p>
+          <button type="button" id="songs-action"></button>
+        </div>
         <div id="songs-scroller" tabindex="0" role="region" aria-label="Song list"><ul id="songs" role="list"></ul></div>
-        <p class="secondary" id="music-status" role="status"></p>
+        <div id="dock">
+          <p class="secondary" id="music-status" role="status"></p>
+          <div id="picked">
+            <button class="small" type="button" id="clear">Clear</button>
+            <button class="small" type="button" id="remove">Remove</button>
+            <select id="add-to" aria-label="Add selected songs to a playlist"></select>
+          </div>
+        </div>
       </section>
     </div>
   </div>
@@ -534,16 +627,16 @@ for (const [button, input] of [['choose-files', 'file-input'], ['choose-folder',
 }
 $('choose-folder').hidden = !('webkitdirectory' in $('folder-input'));
 
-// Chặn trên cả trang, nếu không trình duyệt sẽ mở file bị thả ra ngoài vùng thả.
+// Thả ở đâu trên trang cũng nhận; nếu không trình duyệt sẽ mở file bị thả ra ngoài vùng thả.
 const hasFiles = event => [...(event.dataTransfer?.types ?? [])].includes('Files');
-const overDrop = event => event.target instanceof Node && $('drop').contains(event.target);
 
 for (const type of ['dragenter', 'dragover']) {
   window.addEventListener(type, event => {
     if (!hasFiles(event)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = overDrop(event) ? 'copy' : 'none';
-    $('drop').classList.toggle('over', overDrop(event));
+    event.dataTransfer.dropEffect = 'copy';
+    if (!$('music-view').hidden) showView(false);
+    $('drop').classList.add('over');
   });
 }
 window.addEventListener('dragleave', event => {
@@ -553,7 +646,6 @@ window.addEventListener('drop', event => {
   $('drop').classList.remove('over');
   if (!hasFiles(event)) return;
   event.preventDefault();
-  if (!overDrop(event)) return;
   // Phải lấy hết ngay tại đây: trình duyệt xóa danh sách này khi hàm kết thúc.
   const roots = [];
   for (const dropped of event.dataTransfer.items) {
@@ -776,7 +868,9 @@ function render() {
   const percent = Math.floor(portion * 100);
   setText($('summary'), summaryText());
   setText($('amount'), !total ? '' : count.waiting + count.sending ? `${size(sent)} of ${size(total)}` : size(total));
-  $('total').hidden = !total;
+  // Gửi xong thì cất thanh tiến độ: màu nhấn chỉ dành cho việc đang chạy.
+  const unfinished = count.waiting + count.sending > 0;
+  $('total').hidden = !unfinished;
   $('total').setAttribute('aria-valuenow', percent);
   $('total').firstChild.style.transform = `scaleX(${portion})`;
   setText($('note'), [scanning ? 'Still looking through your files.' : '', skippedText(), lastAdd].filter(Boolean).join(' '));
@@ -789,10 +883,11 @@ function render() {
 
   const problems = count.failed + count.rejected;
   if (!problems) onlyProblems = false;
+  $('sort').hidden = !count.done || unfinished;
   $('retry').hidden = !count.failed;
   $('only-problems').hidden = !problems || (problems === items.length && !onlyProblems);
   $('only-problems').setAttribute('aria-pressed', onlyProblems);
-  $('tools').hidden = $('retry').hidden && $('only-problems').hidden;
+  $('tools').hidden = $('sort').hidden && $('retry').hidden && $('only-problems').hidden;
   follow();
   renderRows();
 }
@@ -896,6 +991,8 @@ let shownRows = [];            // các dòng đang hiện: { key, song }; key l�
 let selected = new Set();      // key của các dòng được chọn
 let lastPicked = null;
 let dragged = null;            // các dòng đang được kéo
+let wantNew = false;           // mở Just added ngay khi điện thoại quét thấy bài mới
+let movedKey = null;           // hàng vừa đổi chỗ, để làm nổi một lúc
 let musicBusy = false;
 let refreshTimer = 0;
 const songNodes = new Map();
@@ -908,12 +1005,13 @@ const status = text => setText($('music-status'), text);
 function showView(music) {
   $('send-view').hidden = music;
   $('music-view').hidden = !music;
-  $('page').classList.toggle('wide', music);
   for (const [tab, on] of [['tab-send', !music], ['tab-music', music]]) {
     $(tab).setAttribute('aria-selected', on);
     $(tab).tabIndex = on ? 0 : -1;
   }
-  if (music) loadMusic(); else schedule();
+  if (!music) return schedule();
+  renderMusic();
+  loadMusic();
 }
 
 /** Trả câu trả lời đã đọc, hoặc null và báo lỗi. Mọi câu trả lời đều kèm các playlist mới nhất. */
@@ -1004,16 +1102,21 @@ async function createList() {
 
 function openPlaylist(id) {
   openList = id;
+  wantNew = false;
   selected.clear();
   lastPicked = null;
   $('search').value = '';
   $('songs-scroller').scrollTop = 0;
   status('');
   renderMusic();
+  // Trên điện thoại các playlist nằm ngang, cái đang mở có thể bị khuất.
+  $('lists').querySelector('[aria-current="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-function moveRow(row, to) {
-  changeMusic(`/api/playlists/move?id=${openList}&row=${row.key}&to=${to}`, null, `Moved ${row.song.title}.`);
+async function moveRow(row, to) {
+  movedKey = row.key;
+  await changeMusic(`/api/playlists/move?id=${openList}&row=${row.key}&to=${to}`, null, `Moved ${row.song.title}.`);
+  movedKey = null;
 }
 
 function pick(row, range) {
@@ -1032,6 +1135,10 @@ function renderMusic() {
   if (openList !== '' && openList !== NEW && !currentList()) openList = '';
   const list = currentList();
   const fresh = songs?.filter(isNew) ?? [];
+  if (wantNew && fresh.length) {
+    openList = NEW;
+    wantNew = false;
+  }
   if (openList === NEW && !fresh.length) openList = '';
   const all = list
     ? list.entries.map(([key, id]) => ({ key, song: songById.get(id) })).filter(row => row.song)
@@ -1042,24 +1149,29 @@ function renderMusic() {
   const keys = new Set(shownRows.map(row => row.key));
   selected = new Set([...selected].filter(key => keys.has(key)));
 
+  setText($('list-name'), list?.name ?? (openList === NEW ? 'Just added' : 'All songs'));
   renderLists(fresh.length);
   const any = selected.size > 0;
   setText($('selected'), any ? `${number(selected.size)} selected` : plural(shownRows.length, 'song'));
   $('select-all').checked = any && selected.size === shownRows.length;
   $('select-all').indeterminate = any && selected.size < shownRows.length;
   $('select-all').disabled = !shownRows.length;
-  $('add-to').hidden = !any;
-  $('remove').hidden = !any || !list;
-  $('refresh').hidden = any;
+  $('picked').hidden = !any;
+  $('remove').hidden = !list;
 
-  const message = !songs ? (musicBusy ? 'Reading the music on your phone' : 'Couldn\'t read the music on your phone. Choose Refresh to try again.')
-    : shownRows.length ? ''
-    : words.length ? 'No songs match your search'
-    : list ? 'No songs in this playlist. Select songs in All songs, then add them here.'
-    : 'No music on your phone yet. Send some first.';
+  const [message, action, act] = !songs
+    ? (musicBusy ? ['Reading the music on your phone'] : ['Couldn\'t read the music on your phone.', 'Try again', loadMusic])
+    : shownRows.length ? ['']
+    : words.length ? ['No songs match your search.', 'Clear search', clearSearch]
+    : list ? ['No songs in this playlist yet. Select songs in All songs, then choose Add to playlist.', 'Go to All songs', () => openPlaylist('')]
+    : ['No music on your phone yet.', 'Send music', () => showView(false)];
   setText($('songs-message'), message);
-  $('songs-message').hidden = !message;
+  setText($('songs-action'), action ?? '');
+  $('songs-action').hidden = !action;
+  $('songs-action').onclick = act ?? null;
+  $('songs-empty').hidden = !message;
   $('songs-scroller').hidden = !!message;
+  $('select-all').parentElement.hidden = !shownRows.length;
   renderSongs();
 }
 
@@ -1094,6 +1206,12 @@ function renderLists(newCount) {
   $('add-to').value = '';
 }
 
+function clearSearch() {
+  $('search').value = '';
+  renderMusic();
+  $('search').focus();
+}
+
 /** Như danh sách gửi: chỉ tạo các dòng đang thấy. */
 function renderSongs() {
   const scroller = $('songs-scroller');
@@ -1108,6 +1226,8 @@ function renderSongs() {
     songNodes.delete(key);
   }
   const canMove = !!currentList() && shownRows.length === currentList().entries.length;
+  // Đổi chỗ một phần tử trong trang làm nó mất focus.
+  const focused = document.activeElement;
   let position = first;
   for (const [key, row] of visible) {
     let node = songNodes.get(key);
@@ -1120,12 +1240,18 @@ function renderSongs() {
     node.classList.toggle('selected', selected.has(key));
     node.querySelector('input').checked = selected.has(key);
     const [up, down] = node.querySelectorAll('.move');
-    up.hidden = down.hidden = !canMove;
+    up.parentElement.hidden = !canMove;
+    if (key === movedKey) {
+      node.classList.remove('moved');
+      node.offsetWidth; // chạy lại hiệu ứng từ đầu
+      node.classList.add('moved');
+    }
     up.disabled = position === 0;
     down.disabled = position === shownRows.length - 1;
     node.setAttribute('aria-posinset', ++position);
     node.setAttribute('aria-setsize', shownRows.length);
   }
+  if (focused !== document.activeElement && $('songs').contains(focused)) focused.focus({ preventScroll: true });
 }
 
 function createSong(song) {
@@ -1145,15 +1271,21 @@ function createSong(song) {
   time.className = 'time';
   const seconds = Math.round(song.ms / 1000);
   time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  node.append(box, words, time);
-  for (const [text, label, by] of [['↑', 'up', -1], ['↓', 'down', 1]]) {
+  const album = document.createElement('span');
+  album.className = 'album';
+  album.textContent = song.album;
+  const steps = document.createElement('span');
+  steps.className = 'steps';
+  node.append(box, words, album, time, steps);
+  for (const [path, label, by] of [['m4 11 5-5 5 5', 'up', -1], ['m4 7 5 5 5-5', 'down', 1]]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'move';
-    button.textContent = text;
+    button.innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
     button.by = by;
     button.setAttribute('aria-label', `Move ${song.title} ${label}`);
-    node.append(button);
+    button.title = `Move ${label}`;
+    steps.append(button);
   }
   return node;
 }
@@ -1180,7 +1312,9 @@ $('songs').addEventListener('click', event => {
   const node = event.target.closest('li');
   if (!node) return;
   const move = event.target.closest('.move');
-  if (move) moveRow(node.row, node.position + move.by); else pick(node.row, event.shiftKey);
+  if (!move) return pick(node.row, event.shiftKey);
+  // Cuộn theo bài vừa dời, để nút vẫn nằm dưới con trỏ và bấm tiếp được.
+  moveRow(node.row, node.position + move.by).then(() => $('songs-scroller').scrollBy(0, move.by * SONG_HEIGHT));
 });
 $('songs-scroller').addEventListener('scroll', renderSongs, { passive: true });
 window.addEventListener('resize', () => { if (!$('music-view').hidden) renderSongs(); });
@@ -1193,6 +1327,21 @@ $('add-to').addEventListener('change', () => {
 $('remove').addEventListener('click', () => {
   const keys = [...selected];
   changeMusic(`/api/playlists/remove?id=${openList}`, keys.join('\n'), `Removed ${plural(keys.length, 'song')} from ${currentList().name}. The files stay on your phone.`);
+});
+function clearSelection() {
+  selected.clear();
+  lastPicked = null;
+  renderMusic();
+}
+
+$('clear').addEventListener('click', clearSelection);
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && selected.size && !$('naming').open && !$('music-view').hidden && event.target !== $('search')) clearSelection();
+});
+$('sort').addEventListener('click', () => {
+  wantNew = true;
+  showView(true);
+  $('tab-music').focus();
 });
 $('new-list').addEventListener('click', () => askName([]));
 $('name-cancel').addEventListener('click', () => $('naming').close());

@@ -74,6 +74,12 @@ interface CollectionDao {
     @Query("SELECT * FROM playlist_tracks")
     fun allRows(): Flow<List<PlaylistTrackRow>>
 
+    @Query("SELECT * FROM playlists ORDER BY id")
+    suspend fun playlistsNow(): List<PlaylistRow>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY position, id")
+    suspend fun allRowsNow(): List<PlaylistTrackRow>
+
     @Query("SELECT * FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY position, id")
     fun observeRows(playlistId: Long): Flow<List<PlaylistTrackRow>>
 

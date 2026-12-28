@@ -12,7 +12,6 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.util.Log
 import com.munmusic.app.MunMusicApp
 import com.munmusic.app.R
@@ -25,14 +24,22 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -40,7 +47,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.SocketException
-import java.security.SecureRandom
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 private const val TAG = "TransferService"
 private const val ACTION_START = "com.munmusic.app.transfer.START"
@@ -48,15 +56,30 @@ private const val ACTION_STOP = "com.munmusic.app.transfer.STOP"
 private const val CHANNEL = "transfer"
 private const val NOTIFICATION = 2001
 
-internal enum class TransferEnd { NoNetwork, NetworkLost }
+/** Dài hơn hạn 30 giây của một file bị đứng, nên file đang nhận luôn kịp báo tin trước khi hết giờ. */
+internal val IDLE_LIMIT = 5.minutes
+
+internal enum class TransferEnd { NoNetwork, NetworkLost, Idle }
 
 /**
- * Một lần bật: chọn địa chỉ trong [networks], chạy server do [prepare] tạo, rồi chờ tới khi địa chỉ đó mất.
+ * Chờ tới khi màn hình nhận nhạc đã đóng và trang web không gửi file hay sắp xếp gì trong suốt [limit]. Mở lại màn hình, hoặc [uses] đổi,
+ * thì tính lại từ đầu.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun awaitIdle(screenShown: Flow<Boolean>, uses: Flow<Int>, limit: Duration) {
+    combine(screenShown, uses) { shown, _ -> shown }
+        .mapLatest { shown -> if (shown) awaitCancellation() else delay(limit) }
+        .first()
+}
+
+/**
+ * Một lần bật: chọn địa chỉ trong [networks], chạy server do [prepare] tạo, rồi chờ tới khi địa chỉ đó mất hoặc [idle] trả về.
  * Khi hàm này kết thúc, vì lý do gì, server cũng đã dừng.
  */
 internal suspend fun runTransfer(
     networks: Flow<List<Pair<String, String>>>,
     prepare: suspend () -> TransferServer,
+    idle: suspend () -> Unit = { awaitCancellation() },
     onRunning: (url: String) -> Unit,
 ): TransferEnd = coroutineScope {
     // Theo dõi liền một mạch từ lúc chọn, để không lỡ lần mất mạng xảy ra trong lúc server đang mở.
@@ -67,8 +90,10 @@ internal suspend fun runTransfer(
         try {
             val port = withContext(Dispatchers.IO) { server.start(address) }
             onRunning("http://$address:$port")
-            current.first { list -> list.none { it.second == address } }
-            TransferEnd.NetworkLost
+            merge(
+                current.filter { list -> list.none { it.second == address } }.map { TransferEnd.NetworkLost },
+                flow { idle(); emit(TransferEnd.Idle) },
+            ).first()
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { server.stop() }
         }
@@ -105,7 +130,7 @@ class TransferService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START) begin() else end()
-        // Bị hệ thống tắt thì thôi, không tự bật lại: PIN đã đổi và người dùng không còn nhìn màn hình.
+        // Bị hệ thống tắt thì thôi, không tự bật lại: người dùng không còn nhìn màn hình.
         return START_NOT_STICKY
     }
 
@@ -125,7 +150,7 @@ class TransferService : Service() {
         session = scope.launchAfter(previous) {
             try {
                 val problem = receive()
-                _state.update { TransferState.Error(problem, it.log) }
+                _state.update { if (problem == null) TransferState.Off(it.log) else TransferState.Error(problem, it.log) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -153,10 +178,10 @@ class TransferService : Service() {
         stopSelf()
     }
 
-    /** Chạy tới khi hết dùng được và trả lý do cho người dùng đọc. */
-    private suspend fun receive(): String {
+    /** Chạy tới khi hết dùng được và trả lý do cho người dùng đọc, hoặc null nếu tự tắt vì không ai dùng. */
+    private suspend fun receive(): String? {
         val container = (application as MunMusicApp).container
-        val auth = PinAuth(SystemClock::elapsedRealtime, SecureRandom())
+        val uses = MutableStateFlow(0)
         val end = runTransfer(
             networks = localAddresses(this),
             prepare = {
@@ -168,20 +193,22 @@ class TransferService : Service() {
                     runCatching(container.trackSink::removeLeftovers)
                         .onFailure { Log.w(TAG, "Could not remove unfinished files", it) }
                     val page = assets.open("transfer/index.html").use { it.readBytes() }
-                    TransferServer(container.trackSink, auth, page, container.uploadIds) { event ->
+                    val music = AppMusic(container.library, container.collection) { uses.update { it + 1 } }
+                    TransferServer(container.trackSink, music, page, container.uploadIds) { event ->
                         _state.update { it + event }
+                        uses.update { it + 1 }
                     }
                 }
             },
+            idle = { awaitIdle(screenShown, uses, IDLE_LIMIT) },
             // Danh sách cũ còn tới lúc này, để bật hụt vì chưa có WiFi không làm mất nó.
-            onRunning = { url -> _state.value = TransferState.Running(url, auth.pin, TransferLog()) },
+            onRunning = { url -> _state.value = TransferState.Running(url, TransferLog()) },
         )
-        return getString(
-            when (end) {
-                TransferEnd.NoNetwork -> R.string.transfer_no_wifi
-                TransferEnd.NetworkLost -> R.string.transfer_wifi_lost
-            },
-        )
+        return when (end) {
+            TransferEnd.NoNetwork -> getString(R.string.transfer_no_wifi)
+            TransferEnd.NetworkLost -> getString(R.string.transfer_wifi_lost)
+            TransferEnd.Idle -> null
+        }
     }
 
     /** [TransferServer.start] đã viết sẵn câu dễ hiểu; lỗi khác thì dùng câu chung. */
@@ -208,7 +235,7 @@ class TransferService : Service() {
         wakeLock = null
     }
 
-    /** Thông báo có thể hiện trên màn hình khóa, nên không ghi PIN, địa chỉ hay tên bài. */
+    /** Thông báo có thể hiện trên màn hình khóa, nên không ghi địa chỉ hay tên bài. */
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.transfer_channel), NotificationManager.IMPORTANCE_LOW),
@@ -238,6 +265,13 @@ class TransferService : Service() {
 
         /** Sống cùng app, nên màn hình vẫn đọc được kết quả sau khi service đã tắt. */
         val state: StateFlow<TransferState> = _state.asStateFlow()
+
+        private val screenShown = MutableStateFlow(false)
+
+        /** Màn hình nhận nhạc đang hiện hay không. Không hiện thì phần nhận tự tắt sau [IDLE_LIMIT] không ai dùng. */
+        fun onScreen(shown: Boolean) {
+            screenShown.value = shown
+        }
 
         /** Chỉ gọi khi người dùng vừa bấm và app đang hiện: Android không cho bật từ nền. */
         fun start(context: Context) {

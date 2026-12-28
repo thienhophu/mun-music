@@ -135,11 +135,13 @@
     <string name="transfer_on">Ready to receive</string>
     <string name="transfer_intro">Send songs or whole folders from a computer on the same WiFi. Turn this on, then open the address it shows in the computer\'s browser.</string>
     <string name="transfer_address">Open this address on your computer</string>
-    <string name="transfer_pin">Enter this PIN on the page</string>
-    <string name="transfer_pin_spoken">PIN: %s</string>
     <string name="transfer_qr">QR code for %s</string>
     <string name="transfer_scan">Or scan this with another phone or tablet</string>
-    <string name="transfer_warning">Only use this on WiFi you trust. Transfers are not encrypted.</string>
+    <plurals name="transfer_auto_off">
+        <item quantity="one">After you leave this screen, it turns off by itself when it hasn\'t been used for %d minute.</item>
+        <item quantity="other">After you leave this screen, it turns off by itself when it hasn\'t been used for %d minutes.</item>
+    </plurals>
+    <string name="transfer_warning">Only use this on WiFi you trust. While it\'s on, anyone on the same WiFi can send music, see your songs and change your playlists. Transfers are not encrypted.</string>
     <string name="transfer_no_wifi">Connect to WiFi first</string>
     <string name="transfer_wifi_lost">WiFi connection lost. Turn transfer back on to continue.</string>
     <string name="transfer_not_started">Couldn\'t turn on transfer. Keep the app open and try again.</string>
@@ -156,6 +158,6 @@
     <string name="transfer_done">Saved</string>
     <string name="transfer_channel">WiFi transfer</string>
     <string name="transfer_notification">WiFi transfer is on</string>
-    <string name="transfer_notification_detail">Open Mun Music to see the address and PIN.</string>
+    <string name="transfer_notification_detail">Open Mun Music to see the address.</string>
     <string name="transfer_stop">Stop</string>
 </resources>

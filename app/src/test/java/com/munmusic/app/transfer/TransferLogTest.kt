@@ -4,7 +4,6 @@ import com.munmusic.app.transfer.TransferEvent.Done
 import com.munmusic.app.transfer.TransferEvent.Failed
 import com.munmusic.app.transfer.TransferEvent.Progress
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,13 +57,10 @@ class TransferLogTest {
     }
 
     @Test fun theLogSurvivesTurningOffAndErrors() {
-        val running = TransferState.Running("http://x", "123456", log(Done("a.mp3")))
+        val running = TransferState.Running("http://x", log(Done("a.mp3")))
         assertEquals(listOf(Done("a.mp3")), TransferState.Off(running.log).items)
         val late = TransferState.Error("Gone", running.log).plus(Failed("b.mp3", "Lost"))
         assertEquals(listOf(Failed("b.mp3", "Lost"), Done("a.mp3")), late.items)
         assertEquals("Gone", (late as TransferState.Error).message)
     }
-
-    @Test fun thePinStaysOutOfLogs() =
-        assertFalse(TransferState.Running("http://x", "123456", TransferLog()).toString().contains("123456"))
 }

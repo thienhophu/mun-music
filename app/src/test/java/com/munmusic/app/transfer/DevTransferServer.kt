@@ -9,7 +9,6 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.security.SecureRandom
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
@@ -22,16 +21,20 @@ import kotlin.time.TimeSource
  * - `normal`, `slow` (ghi chậm), `hang` (ngừng ghi), `refuse` (lỗi lưu), `full` (hết chỗ): cách lưu file từ lúc đó;
  * - `lose-reply`: file kế tiếp được lưu xong nhưng câu trả lời bị mất, `lose-replies`: mọi file cho tới khi `normal`,
  *   `lose-everything`: mất mọi câu trả lời, như rớt WiFi; ba lệnh này chỉ có tác dụng khi mở trang qua cổng "lossy";
- * - `off`: tắt server như bấm dừng trên điện thoại; `on`: bật lại với PIN và phiên cũ; `new-pin`: bật lại với PIN mới.
+ * - `new-songs`: thêm ba bài vào thư viện giả, như lúc file vừa gửi được quét thấy;
+ * - `off`: tắt server như bấm dừng trên điện thoại; `on`: bật lại.
  *
- * `on` và `new-pin` đọc lại trang web, nên sửa trang xong không cần chạy lại Gradle.
+ * `on` đọc lại trang web, nên sửa trang xong không cần chạy lại Gradle.
  */
 class DevTransferServer {
     private val build = File("build").absoluteFile
     private val stopFile = File(build, "dev-stop")
     private val commandFile = File(build, "dev-command")
     private val sink = DevSink(File(build, "dev-uploads"))
-    private var auth = newAuth()
+    private val music = FakeMusic(
+        listOf("Trốn tìm" to "Đen Vâu", "<img src=x onerror=alert(1)>" to "Tester", "Bài \"ca\" \\ hè" to "Hà Anh Tuấn", "Có hẹn với thanh xuân" to "MONSTAR") +
+            (5..3000).map { "Song $it" to "Artist ${it % 40}" },
+    )
     private var server: TransferServer? = null
     private lateinit var proxy: LossyProxy
 
@@ -74,24 +77,22 @@ class DevTransferServer {
             "lose-reply" -> proxy.repliesToLose = 1
             "lose-replies" -> proxy.repliesToLose = Int.MAX_VALUE
             "lose-everything" -> proxy.losesEverything = true
+            "new-songs" -> music.tracks += List(3) { fakeTrack(100_000L + music.tracks.size + it, "Just sent $it", "Tester") }
             "off" -> close()
             "on" -> { close(); open() }
-            "new-pin" -> { close(); auth = newAuth(); open() }
             else -> println("Unknown command")
         }
     }
-
-    private fun newAuth() = PinAuth({ System.nanoTime() / 1_000_000 }, SecureRandom())
 
     /** Như trong app: tắt rồi bật lại vẫn nhớ các file đã lưu. */
     private val ids = UploadIds()
 
     private fun open() {
         val page = File("src/main/assets/transfer/index.html").readBytes()
-        val opened = TransferServer(sink, auth, page, ids) { if (it !is TransferEvent.Progress) println(it) }
+        val opened = TransferServer(sink, music, page, ids) { if (it !is TransferEvent.Progress) println(it) }
         server = opened
         proxy.target = opened.start("127.0.0.1")
-        println("Dev server: http://127.0.0.1:${proxy.target}  PIN: ${auth.pin}")
+        println("Dev server: http://127.0.0.1:${proxy.target}")
     }
 
     private fun close() {

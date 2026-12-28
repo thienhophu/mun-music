@@ -33,15 +33,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.munmusic.app.R
+import com.munmusic.app.transfer.IDLE_LIMIT
 import com.munmusic.app.transfer.TransferEvent
 import com.munmusic.app.transfer.TransferLog
 import com.munmusic.app.transfer.TransferState
@@ -49,7 +48,7 @@ import com.munmusic.app.ui.BackButton
 import com.munmusic.app.ui.theme.MunColors
 import com.munmusic.app.ui.topBarInsets
 
-/** Bật nhận nhạc, xem địa chỉ, PIN và các file vừa nhận. Rời màn hình thì việc nhận vẫn tiếp tục. */
+/** Bật nhận nhạc, xem địa chỉ và các file vừa nhận. Rời màn hình thì vẫn nhận tiếp, và tự tắt khi không còn gì được gửi. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransferScreen(state: TransferState, onSwitch: (on: Boolean) -> Unit, onBack: () -> Unit) {
@@ -69,7 +68,7 @@ fun TransferScreen(state: TransferState, onSwitch: (on: Boolean) -> Unit, onBack
         LazyColumn(Modifier.fillMaxSize(), contentPadding = insets) {
             item(key = "switch") { TransferSwitch(state, onSwitch) }
             when (state) {
-                is TransferState.Running -> item(key = "connect") { ConnectDetails(state.url, state.pin) }
+                is TransferState.Running -> item(key = "connect") { ConnectDetails(state.url) }
                 is TransferState.Error -> item(key = "error") {
                     Text(
                         text = state.message,
@@ -78,6 +77,10 @@ fun TransferScreen(state: TransferState, onSwitch: (on: Boolean) -> Unit, onBack
                     )
                 }
                 else -> item(key = "intro") { Note(stringResource(R.string.transfer_intro)) }
+            }
+            item(key = "auto-off") {
+                val minutes = IDLE_LIMIT.inWholeMinutes.toInt()
+                Note(pluralStringResource(R.plurals.transfer_auto_off, minutes, minutes))
             }
             item(key = "warning") { Note(stringResource(R.string.transfer_warning)) }
             if (state.log.rows.isNotEmpty()) {
@@ -134,33 +137,22 @@ private fun TransferSwitch(state: TransferState, onSwitch: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun ConnectDetails(url: String, pin: String) {
+private fun ConnectDetails(url: String) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        AddressAndPin(url, pin)
+        Address(url)
         ScanCode(url, Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
 @Composable
-private fun AddressAndPin(url: String, pin: String) {
+private fun Address(url: String) {
     Column {
         Label(stringResource(R.string.transfer_address))
         // Không cắt bớt: thiếu một số là gõ sai địa chỉ.
         Text(url, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Label(stringResource(R.string.transfer_pin), Modifier.padding(top = 20.dp))
-        // Đọc từng số, không đọc thành "bốn trăm nghìn".
-        val spoken = stringResource(R.string.transfer_pin_spoken, pin.toList().joinToString(" "))
-        Text(
-            text = pin.chunked(3).joinToString(" "),
-            style = MaterialTheme.typography.displaySmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
-        )
     }
 }
 

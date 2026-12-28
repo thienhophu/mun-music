@@ -26,13 +26,14 @@ Mở app và cho phép đọc nhạc. Lần sau cài bản mới cũng dùng đ�
 
 1. Điện thoại và máy tính cùng một mạng WiFi (máy tính cắm dây vào cùng bộ phát cũng được).
 2. Trong app bấm `Add music`, bật `Receive music`.
-3. Mở địa chỉ app đang hiện, dạng `http://...:8080`, bằng trình duyệt trên máy tính rồi nhập PIN.
+3. Mở địa chỉ app đang hiện, dạng `http://...:8080`, bằng trình duyệt trên máy tính.
 4. Kéo file hoặc cả thư mục vào trang. Bài nào xong thì tự vào thư viện.
-5. Xong thì **tắt `Receive music`**.
+5. Tab `Music on your phone` cho xem nhạc trên máy, tạo playlist, thêm, bỏ và đổi thứ tự bài.
+6. Xong thì tắt `Receive music`, hoặc cứ rời màn hình đó: sau 5 phút không ai dùng thì app tự tắt.
 
 - Nhạc nằm ở `Music/MunMusic`, giữ nguyên thư mục con. File trùng tên được thêm số, không ghi đè.
 - Tắt màn hình vẫn nhận tiếp, vuốt app khỏi danh sách gần đây thì dừng.
-- Mỗi lần bật có PIN mới. Rớt WiFi thì bật lại, nhập PIN mới, bấm `Continue` hoặc `Retry failed files` trên trang.
+- Rớt WiFi hoặc đã tự tắt thì bật lại, rồi bấm `Continue` hoặc `Retry failed files` trên trang.
 
 ## Phát ra loa Google
 
@@ -97,7 +98,7 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 
 ## Giới hạn đã biết
 
-- **Nhận nhạc không tự tắt.** Quên tắt thì điện thoại không ngủ được và tốn pin.
+- **Nhận nhạc không có mật khẩu.** Trong lúc bật, ai cùng WiFi cũng gửi được nhạc, xem tên bài và sửa playlist.
 - **Đường truyền là HTTP, không mã hóa.** Chỉ dùng trên WiFi tin cậy, không dùng WiFi quán cà phê.
 - **Bản release ký bằng khóa debug của một máy tính.** GitHub dùng cùng khóa đó khi build theo tag. Tự build trên máy khác, hoặc mất file `%USERPROFILE%\.android\debug.keystore`, thì không cài đè được: phải gỡ app và mất playlist, yêu thích.
 - **Hàng chờ rất dài làm app khựng.** Mở một danh sách 5000 bài thì app giật khoảng 6 giây, có lúc đứng gần 3 giây; mỗi lần sang bài cũng có thể khựng. Vài trăm bài thì ít hơn nhiều (chưa đo).

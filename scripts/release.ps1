@@ -21,6 +21,8 @@ try {
     $code = [regex]::Match($gradle, 'versionCode = (\d+)').Groups[1].Value
     if (-not $version -or -not $code) { throw 'No version in app\build.gradle.kts.' }
     $tag = "v$version"
+    $notes = "release-notes\$version.md"
+    if (-not (Test-Path $notes) -or -not (Get-Content $notes -Raw)) { throw "Write what changed in $notes. It is shown on the Releases page." }
 
     if (Invoke-Tool git status --porcelain) { throw 'There are uncommitted changes.' }
     $commit = Invoke-Tool git rev-parse HEAD
@@ -32,7 +34,12 @@ try {
         $lastCode = [regex]::Match(((Invoke-Tool git show "${last}:app/build.gradle.kts") -join "`n"), 'versionCode = (\d+)').Groups[1].Value
         if ([int]$code -le [int]$lastCode) { throw "versionCode must be above $lastCode, the one in $last." }
     }
-    if (-not ((Invoke-Tool gh secret list) -match '^SIGNING_KEY\s')) { throw 'The secret SIGNING_KEY is not on GitHub yet. See knowledge\06 - Release\6.3.' }
+    # Chỗ đúng của khóa là environment "release". Khóa còn ở cấp repo thì vẫn phát hành được, nhưng nhánh nào cũng đọc được nó.
+    $environments = Invoke-Tool gh api 'repos/{owner}/{repo}/environments' --jq '.environments[].name'
+    if (-not ($environments -contains 'release' -and (Invoke-Tool gh secret list --env release) -match '^SIGNING_KEY\s')) {
+        if (-not ((Invoke-Tool gh secret list) -match '^SIGNING_KEY\s')) { throw 'The secret SIGNING_KEY is not on GitHub yet. See knowledge\06 - Release\6.3.' }
+        Write-Info 'SIGNING_KEY is still a repository secret, readable from any branch. See knowledge\06 - Release\6.3.'
+    }
     Write-Check 'version' $true "$tag (code $code), commit $($commit.Substring(0, 7))"
 
     & powershell -NoProfile -ExecutionPolicy RemoteSigned -File "$PSScriptRoot\check.ps1" | ForEach-Object { Write-Info $_ }

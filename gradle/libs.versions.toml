@@ -1,13 +1,13 @@
 # Mọi phiên bản đã chốt nằm ở đây. Task nào cần thư viện thì thêm vào app/build.gradle.kts.
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.16"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 media3 = "1.11.2"
 room = "2.8.5"
 ktor = "3.6.3"
-coil = "3.6.3"
+coil = "3.7.0"
 zxing = "3.6.0"
 navigation = "2.10.2"
 lifecycle = "2.11.1"

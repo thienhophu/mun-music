@@ -8,8 +8,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -46,7 +48,7 @@ class LoudnessRepositoryTest {
         return levels[track.id] ?: throw IOException("broken")
     }
 
-    private fun repository(on: Boolean = true) =
+    private fun repository(on: Boolean = true, scope: CoroutineScope = this.scope) =
         LoudnessRepository(library, LoudnessStore(File(folder.root, "loudness")), ::measure, on, saved::add, scope)
 
     private fun LoudnessRepository.awaitDone(done: Int) =
@@ -109,7 +111,10 @@ class LoudnessRepositoryTest {
 
     @Test fun resultsSurviveARestartUntilTheFileChanges() {
         turns.release(100)
-        repository().awaitDone(3)
+        val firstRun = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        repository(scope = firstRun).awaitDone(3)
+        // Chờ dừng hẳn, không thì nó cũng đo lại khi thư viện đổi.
+        runBlocking { firstRun.coroutineContext.job.cancelAndJoin() }
         asked.clear()
         library.value = LibraryIndex(listOf(track(1), track(2).copy(fileVersion = "new"), track(3)))
         repository().awaitDone(3)

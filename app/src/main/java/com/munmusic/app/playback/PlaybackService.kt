@@ -155,6 +155,7 @@ class PlaybackService : MediaLibraryService() {
         phone = exo
         this.speaker = speaker
         waitForSpeakers()
+        BalancedVolume(exo, container.loudness, scope)
 
         val skipper = BadTrackSkipper(queuePlayer, limit = { if (speaker.isCasting) SPEAKER_SKIPS else Int.MAX_VALUE }) { title, skipped ->
             val text = getString(if (skipped) R.string.track_skipped else R.string.track_failed, title)

@@ -4,6 +4,7 @@ App Android nghe nhạc offline. Nhạc được gửi từ máy tính vào đi�
 
 - **Thư viện:** mọi bài nhạc trong máy, chia theo Songs, Folders, Playlists, Favorites. Tìm không cần dấu: gõ `son tung` ra "Sơn Tùng".
 - **Phát nhạc:** hàng chờ, trộn bài, lặp lại, tua, ảnh bìa, thông tin chất lượng. Điều khiển được từ thông báo và màn hình khóa. Mở lại app thì hàng chờ cũ vẫn còn, ở trạng thái tạm dừng.
+- **Cân bằng âm lượng:** bấm nút bánh răng, bật `Balance volume` thì các bài nghe to ngang nhau. App đo từng bài một lần, chạy nền khi app đang mở hoặc đang phát.
 - **Định dạng nhận qua WiFi:** MP3, M4A, AAC, FLAC, WAV, OGG, Opus.
 - Cần Android 10 trở lên. Chữ trong app là tiếng Anh, chỉ có nền tối, chỉ dùng màn hình dọc.
 
@@ -93,6 +94,7 @@ Ba dòng "trong máy" đo bằng test gửi và nhận ngay trên điện thoạ
 - Kéo một bài trong playlist dài hơn một màn hình, cỡ chữ lớn của máy trên bản này, trình đọc màn hình TalkBack.
 - File OGG Vorbis (không có công cụ tạo file thử). Máy khác Pixel 7, Android 10 đến 15.
 - Mức pin tiết kiệm được.
+- Cân bằng âm lượng: đo file thật bằng bộ giải mã của máy, đo cả thư viện mất bao lâu, và chuyển bài khi chip âm thanh đang giải mã.
 
 Các bước thử bằng tay và kết quả cần thấy: [Acceptance results](knowledge/06%20-%20Release/6.1%20Acceptance%20results.md).
 
@@ -104,6 +106,7 @@ Các bước thử bằng tay và kết quả cần thấy: [Acceptance results]
 - **Hàng chờ rất dài làm app khựng.** Mở một danh sách 5000 bài thì app giật khoảng 6 giây, có lúc đứng gần 3 giây; mỗi lần sang bài cũng có thể khựng. Vài trăm bài thì ít hơn nhiều (chưa đo).
 - **Danh sách dài trên xe bị cắt** ở khoảng 150 đến 350 bài và có dòng `Showing the first ... of ...`. Tìm kiếm, thư mục và hàng chờ vẫn tới được mọi bài.
 - **Chip âm thanh chỉ giải mã giúp một số file.** Trên Pixel 7: M4A và MP3 không ghi phần đệm. MP3 có ghi phần đệm (thường gặp, do LAME tạo), AAC rời, FLAC, WAV, Opus phát theo cách thường: nghe vẫn bình thường, chỉ không tiết kiệm pin thêm.
+- **Cân bằng âm lượng chỉ giảm bài to, không tăng bài nhỏ.** Bài thu rất nhỏ vẫn nhỏ hơn các bài khác. Phát ra loa Google thì không được cân bằng.
 - **Tên mất dấu chấm ở đầu:** `...Baby.mp3` thành `Baby.mp3`.
 - Đổi tên hoặc chuyển thư mục một file nhạc thì bài đó rời khỏi playlist và yêu thích.
 

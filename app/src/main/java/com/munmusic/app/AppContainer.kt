@@ -2,6 +2,8 @@ package com.munmusic.app
 
 import android.content.ComponentName
 import android.content.Context
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.media3.session.SessionToken
 import com.munmusic.app.cast.Speakers
 import com.munmusic.app.collection.CollectionDb
@@ -9,6 +11,9 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.MediaStoreScanner
 import com.munmusic.app.library.canReadAudio
+import com.munmusic.app.loudness.LoudnessRepository
+import com.munmusic.app.loudness.LoudnessStore
+import com.munmusic.app.loudness.measureLoudness
 import com.munmusic.app.lyrics.LrcLib
 import com.munmusic.app.lyrics.LyricRepository
 import com.munmusic.app.playback.LYRIC_COVER_PX
@@ -24,6 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+
+private const val OPTIONS = "options"
+private const val BALANCE_VOLUME = "balanceVolume"
 
 /** Nơi tạo và giữ các đối tượng sống cùng app (dependency injection thủ công). */
 class AppContainer(context: Context) {
@@ -48,6 +56,17 @@ class AppContainer(context: Context) {
         val covers = CoverLoader(appContext.contentResolver)
         LyricCovers { covers.load(it.uri, LYRIC_COVER_PX, it.fileVersion) }
     }
+
+    private val options = appContext.getSharedPreferences(OPTIONS, Context.MODE_PRIVATE)
+
+    val loudness = LoudnessRepository(
+        library.index,
+        LoudnessStore(File(appContext.noBackupFilesDir, "loudness")),
+        measure = { track, isCancelled -> measureLoudness(appContext, track.uri.toUri(), isCancelled) },
+        wasOn = options.getBoolean(BALANCE_VOLUME, false),
+        saveOn = { options.edit { putBoolean(BALANCE_VOLUME, it) } },
+        appScope,
+    )
 
     val trackSink = MediaStoreTrackSink(appContext)
 

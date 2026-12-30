@@ -3,7 +3,6 @@ package com.munmusic.app.ui.transfer
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,14 +12,11 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -45,6 +40,8 @@ import com.munmusic.app.transfer.TransferEvent
 import com.munmusic.app.transfer.TransferLog
 import com.munmusic.app.transfer.TransferState
 import com.munmusic.app.ui.BackButton
+import com.munmusic.app.ui.Note
+import com.munmusic.app.ui.SwitchRow
 import com.munmusic.app.ui.theme.MunColors
 import com.munmusic.app.ui.topBarInsets
 
@@ -92,48 +89,21 @@ fun TransferScreen(state: TransferState, onSwitch: (on: Boolean) -> Unit, onBack
 }
 
 @Composable
-private fun Note(text: String) = Text(
-    text = text,
-    style = MaterialTheme.typography.bodyMedium,
-    color = MunColors.TextSecondary,
-    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-)
-
-@Composable
 private fun TransferSwitch(state: TransferState, onSwitch: (Boolean) -> Unit) {
-    val on = state is TransferState.Running || state is TransferState.Starting
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // Cả hàng là một công tắc, cho dễ chạm và để trình đọc màn hình đọc một lần.
-            .toggleable(value = on, role = Role.Switch, onValueChange = onSwitch)
-            .heightIn(min = 72.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.transfer_switch), style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = stringResource(
-                    when (state) {
-                        is TransferState.Running -> R.string.transfer_on
-                        is TransferState.Starting -> R.string.transfer_starting
-                        else -> R.string.transfer_off
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (state is TransferState.Running) MunColors.Accent else MunColors.TextSecondary,
-            )
-        }
-        Switch(
-            checked = on,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = MunColors.Accent,
-                checkedThumbColor = MunColors.Background,
-            ),
-        )
-    }
+    val isRunning = state is TransferState.Running
+    SwitchRow(
+        title = stringResource(R.string.transfer_switch),
+        detail = stringResource(
+            when (state) {
+                is TransferState.Running -> R.string.transfer_on
+                is TransferState.Starting -> R.string.transfer_starting
+                else -> R.string.transfer_off
+            },
+        ),
+        on = isRunning || state is TransferState.Starting,
+        onSwitch = onSwitch,
+        detailColor = if (isRunning) MunColors.Accent else MunColors.TextSecondary,
+    )
 }
 
 @Composable

@@ -76,6 +76,7 @@ fun LibraryScreen(
     onMore: (Track) -> Unit,
     onFolder: (Folder) -> Unit,
     onSearch: () -> Unit,
+    onOptions: () -> Unit,
     onAccessGranted: () -> Unit,
     playlists: List<PlaylistInfo>?,
     favorites: List<Track>?,
@@ -93,12 +94,20 @@ fun LibraryScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(R.string.app_name), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        stringResource(R.string.app_name),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 actions = {
                     AddMusicButton(receiving, onAddMusic)
                     IconButton(onClick = onSearch) {
                         Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search))
+                    }
+                    IconButton(onClick = onOptions) {
+                        Icon(painterResource(R.drawable.ic_options), stringResource(R.string.options))
                     }
                 },
                 windowInsets = topBarInsets(),

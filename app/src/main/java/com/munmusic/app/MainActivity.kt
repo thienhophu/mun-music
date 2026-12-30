@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     container.player,
                     container.collection,
                     container.speakers,
+                    container.loudness,
                     transfer = TransferService.state,
                     onTransfer = { on -> if (on) TransferService.start(this) else TransferService.stop(this) },
                 )

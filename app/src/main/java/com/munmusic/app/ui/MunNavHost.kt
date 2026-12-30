@@ -19,6 +19,7 @@ import com.munmusic.app.collection.CollectionRepository
 import com.munmusic.app.library.LibraryIndex
 import com.munmusic.app.library.LibraryRepository
 import com.munmusic.app.library.Track
+import com.munmusic.app.loudness.LoudnessRepository
 import com.munmusic.app.transfer.TransferService
 import com.munmusic.app.transfer.TransferState
 import com.munmusic.app.ui.collection.CollectionAction
@@ -29,6 +30,7 @@ import com.munmusic.app.ui.library.SearchScreen
 import com.munmusic.app.ui.library.TrackGroup
 import com.munmusic.app.ui.library.TrackListScreen
 import com.munmusic.app.ui.library.folderName
+import com.munmusic.app.ui.options.OptionsScreen
 import com.munmusic.app.ui.transfer.TransferScreen
 import kotlinx.coroutines.flow.StateFlow
 
@@ -37,12 +39,14 @@ private const val SEARCH = "search"
 private const val FOLDER = "folder"
 private const val PLAYLIST = "playlist"
 private const val TRANSFER = "transfer"
+private const val OPTIONS = "options"
 
 /** [playingId] là bài đang phát; [onPlay] nhận danh sách đang xem và vị trí bài được chọn. */
 @Composable
 fun MunNavHost(
     library: LibraryRepository,
     collection: CollectionRepository,
+    loudness: LoudnessRepository,
     act: CollectionAction,
     transfer: StateFlow<TransferState>,
     onTransfer: (on: Boolean) -> Unit,
@@ -76,6 +80,7 @@ fun MunNavHost(
                 onMore = onTrackMore,
                 onFolder = { nav.openFolder(it.path) },
                 onSearch = { nav.navigate(SEARCH) { launchSingleTop = true } },
+                onOptions = { nav.navigate(OPTIONS) { launchSingleTop = true } },
                 onAccessGranted = library::refresh,
                 playlists = playlists,
                 favorites = favorites,
@@ -94,6 +99,11 @@ fun MunNavHost(
                 onStopOrDispose { TransferService.onScreen(false) }
             }
             TransferScreen(state = state, onSwitch = onTransfer, onBack = back)
+        }
+        composable(OPTIONS) {
+            val balanced by loudness.isOn.collectAsStateWithLifecycle()
+            val progress by loudness.progress.collectAsStateWithLifecycle(null)
+            OptionsScreen(balanced = balanced, progress = progress, onBalance = loudness::setOn, onBack = back)
         }
         composable(SEARCH) {
             SearchScreen(index = index, playingId = playingId, onPlay = onPlay, onMore = onTrackMore, onBack = back)

@@ -16,17 +16,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -154,6 +159,48 @@ internal fun MediaRow(
             if (subtitle != null) SecondaryText(subtitle)
         }
         trailing()
+    }
+}
+
+/** Lời giải thích dưới một công tắc. */
+@Composable
+internal fun Note(text: String) = Text(
+    text = text,
+    style = MaterialTheme.typography.bodyMedium,
+    color = MunColors.TextSecondary,
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+)
+
+/** Cả hàng là một công tắc, cho dễ chạm và để trình đọc màn hình đọc một lần. */
+@Composable
+internal fun SwitchRow(
+    title: String,
+    detail: String,
+    on: Boolean,
+    onSwitch: (Boolean) -> Unit,
+    detailColor: Color = MunColors.TextSecondary,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = onSwitch)
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = detailColor)
+        }
+        Switch(
+            checked = on,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MunColors.Accent,
+                checkedThumbColor = MunColors.Background,
+            ),
+        )
     }
 }
 

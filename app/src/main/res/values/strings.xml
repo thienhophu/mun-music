@@ -160,4 +160,15 @@
     <string name="transfer_notification">WiFi transfer is on</string>
     <string name="transfer_notification_detail">Open Mun Music to see the address.</string>
     <string name="transfer_stop">Stop</string>
+
+    <string name="options">Options</string>
+    <string name="balance_volume">Balance volume</string>
+    <string name="balance_volume_detail">Play every song at a similar loudness</string>
+    <string name="balance_volume_note">Louder songs are turned down, so music sounds quieter overall. Turn up the phone volume if you need to. This doesn\'t change music played on Google speakers.</string>
+    <string name="balance_volume_checking">Checking songs: %1$d of %2$d</string>
+    <string name="balance_volume_checked">All songs checked</string>
+    <plurals name="balance_volume_failed">
+        <item quantity="one">Couldn\'t check %d song</item>
+        <item quantity="other">Couldn\'t check %d songs</item>
+    </plurals>
 </resources>

@@ -18,6 +18,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[1.3 Cast and car design]]: phát ra loa Google và chạy trên xe như Spotify
    - [[1.4 Car lyrics design]]: lời bài hát chạy theo nhạc trên màn hình xe
    - [[1.5 Car lyrics plan]]: 7 task cho phần lời bài hát
+   - [[1.6 Balance volume design]]: cân bằng âm lượng giữa các bài
 2. **Nền tảng**
    - [[2.1 Project setup and build]]: cài công cụ, chạy test, tạo bản cài thử
 3. **Thư viện nhạc**
@@ -30,6 +31,7 @@ Gặp từ lạ thì mở [[Glossary]]. Gặp lỗi lạ thì mở [[Error looku
    - [[4.3 Android Auto]]: thư viện trên màn hình xe, ai được nối vào, ảnh bìa cho app khác
    - [[4.4 Play on Google speakers]]: phát ra loa Google, server cho loa tải nhạc, khi loa mất kết nối
    - [[4.5 Lyrics in the car]]: đổi tên bài thành câu đang hát, tab Lyrics, những gì gửi ra mạng
+   - [[4.6 Balance volume]]: đo độ to từng bài, phát mọi bài ở cùng một mức
 5. **Gửi nhạc qua WiFi**
    - [[5.1 Transfer server]]: server nhận file, tự tắt, playlist cho trang web, làm sạch tên file, không để file dở
    - [[5.2 Drag and drop upload page]]: trang web kéo thả, đọc thư mục lớn, báo đúng lỗi khi mất kết nối
